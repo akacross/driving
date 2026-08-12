@@ -1,0 +1,137 @@
+# driving
+
+A manual sequential transmission and an NFS-style speedometer for GTA San
+Andreas / SA-MP. A MoonLoader script.
+
+Extracted from `autobind`; it runs standalone and needs nothing from it. See
+[EXTRACTION.md](EXTRACTION.md) for why the split happened.
+
+Gearbox and speedometer are **one mod, not two**: the gauge reads the gearbox's
+drivetrain telemetry for its gear block and rev needle, so a speedometer that
+needs the gearbox loaded is not a standalone thing. They are the same feature
+seen twice.
+
+## Install
+
+Unpack into your `moonloader` folder, keeping the tree:
+
+```
+moonloader/
+  driving.lua
+  lib/driving/...        this mod
+  lib/akacross/...       shared runtime (see SHARED_RUNTIME.md)
+  lib/...                mimgui, vkeys, game.keys, ...
+  resource/fonts/...
+```
+
+No downloaded assets - everything it needs is in the archive.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `/driving` | Opens the settings window |
+| `/manual` | Toggles the manual transmission |
+| `/speedo` | Toggles the speedometer |
+
+## Keybinds
+
+Rebindable in the settings window's Keybinds tab: click the chord button, then
+press the keys. Modifiers accumulate and the first non-modifier ends the chord;
+ESC cancels.
+
+| Bind | Default | Fires |
+|---|---|---|
+| Shift Up | `Z` | once per press |
+| Shift Down | `X` | once per press |
+| Clutch | `LCTRL` | **held** - the drive cuts for as long as it is down |
+| Toggle Manual | `ALT + G` | once per press |
+| Toggle Speedometer | `ALT + H` | once per press |
+
+The clutch is a hold control, not a toggle: its trigger type is `KeyDown`, which
+re-fires every frame the key is down. That property lives on the bind row, so
+rebinding the clutch keeps it.
+
+Binds are ignored while chat, a dialog, the scoreboard, the SAMPFUNCS console or
+the pause menu has focus - without that, typing a message containing Z or X
+would shift gears.
+
+**If your shift keys do nothing**, you are on a `config/driving/keybinds.json`
+written by the first build, where every bind saved with an empty key list and
+reloaded itself that way forever. Current builds detect exactly that state - all
+binds empty - and restore the defaults once, logging
+`every keybind was empty (first-build config); restored the defaults`.
+
+## Settings window
+
+`/driving`. Four tabs:
+
+- **Transmission** - enable, bikes, realistic reverse, auto-clutch, shift cut
+  length, shift kick, quiet limiter, reverse speed gate, over-rev block and
+  tolerance, shift chat messages, and the rev-needle shaping (idle, smoothing,
+  free-rev ceiling, upshift point)
+- **Speedometer** - enable, km/h vs mph, speed factor, gauge size, redline
+  point, gear / rpm scale / shift light toggles, only-while-driving,
+  background / border / rounding, and the accent, needle, redline and text
+  colours
+- **Keybinds** - the five binds above
+- **Interface** - UI scale (pending, behind Apply/Revert), speedo scale, and the
+  resulting factors
+
+**The gauge does not follow the UI scale.** It has its own scale on top of the
+automatic resolution factor, because a readable menu and a readable instrument
+are rarely the same size. The Interface tab reports both.
+
+## Config
+
+`config/driving/`:
+
+| File | Holds |
+|---|---|
+| `gearbox.json` | Transmission settings and the rev-needle shaping |
+| `speedo.json` | Gauge settings, geometry and palette |
+| `keybinds.json` | The five binds |
+| `windows.json` | Window positions and open/closed state |
+| `settings.json` | UI scale |
+
+On first run the mod **copies** `gearbox.json` and `speedo.json` out of
+`config/autobind/` if they are there. Copy, not move: a user who removes this mod
+should still find their old settings. Keybinds and window positions are not
+migrated per key.
+
+## How the gearbox works, and the one dangerous part
+
+The transmission clones the driven vehicle's `tHandlingData` into an FFI buffer,
+repoints `m_pHandlingData` at the clone, and holds the selected gear with a
+per-tick fence.
+
+**That pointer must be restored.** `onScriptTerminate` calls
+`gearboxM.shutdown()` unconditionally, because leaving it in place after unload
+is a dangling pointer into freed Lua memory - a crash, not a glitch. Two scripts
+writing that pointer is the same class of problem, which is what the ownership
+claim below exists for.
+
+## Running alongside autobind
+
+Coexistence is `akacross.claims`, not a flag. This mod declares
+`supersedes = {'autobind'}` and claims `gearbox.control` and `speedo.render`;
+autobind claims nothing any more, so this resolves to owned whenever driving is
+loaded, and unloading it hands ownership back.
+
+The keybind poll is gated on `owns('gearbox.control')`, so the shift keys go
+quiet rather than fighting for the handling pointer.
+
+## Module map
+
+| File | Lines | Does |
+|---|---:|---|
+| `driving.lua` | ~700 | Entry: deps, config, windows, keybinds, commands, the main loop, teardown |
+| `lib/driving/gearbox.lua` | ~735 | The transmission: handling clone, gear fence, drivetrain telemetry, `shutdown()` |
+| `lib/driving/speedo.lua` | ~390 | The gauge: one `ImDrawList` pass - arc, scale, needle, readout, gear block, shift lights |
+| `lib/driving/settings.lua` | ~270 | The Transmission / Speedometer tabs |
+
+## Known gaps
+
+- **No self-heal.** The dependency manifest has no download entries, so a
+  missing `lib/` file is a hard failure.
+- **No update check.** The version is static; there is no `update.json` channel.
