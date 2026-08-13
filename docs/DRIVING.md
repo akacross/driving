@@ -132,6 +132,25 @@ quiet rather than fighting for the handling pointer.
 
 ## Known gaps
 
-- **No self-heal.** The dependency manifest has no download entries, so a
-  missing `lib/` file is a hard failure.
-- **No update check.** The version is static; there is no `update.json` channel.
+- **No update check.** The version is static; there is no `update.json` channel,
+  so a new release has to be installed by hand.
+
+## Self-heal
+
+A missing `lib/` file is repaired rather than fatal. Before anything is
+`require`d, the entry checks every file it ships against `OWN_FILES`, fetches
+whatever is absent or empty from
+`https://gitlab.com/akacross/driving/-/raw/main/lib/`, validates it (non-empty,
+not a 404 page, parses as Lua) and reloads the script.
+
+That covers the common install mistake: dropping in `driving.lua` without
+`lib/akacross/`, which leaves every shared module missing.
+
+Third-party libraries (mimgui, vkeys, game.keys) are deliberately **not**
+covered: they are not ours to serve from this repo, and a missing one is a
+broken install rather than a missing update.
+
+A repair that does not fix anything will not loop. The attempted file list is
+written to `config/driving/.selfheal`; if the same files are still missing on
+the next pass the mod reports them and stays down, clearing the marker so a
+later launch may try again.

@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.0")
+script_version("0.1.1")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
@@ -47,6 +47,138 @@ local DEPENDENCIES = {
     {name = 'driving.speedo',    var = 'speedoM'},
     {name = 'driving.settings',  var = 'settingsM'},
 }
+
+--[[
+    Self-heal: the files this mod ships, and where to refetch them.
+
+    Deliberately NOT the DEPENDENCIES table - that one is the require manifest
+    and its ORDER is the load sequence, so hanging file paths off it would mean
+    requiring modules early just to learn their filenames. This is a plain path
+    list, checked before anything is required.
+
+    Only files that are ours to serve. Third-party libraries (mimgui, vkeys,
+    game.keys) are excluded: not ours to redistribute from this repo, and a
+    missing one is a broken install rather than a missing update.
+
+    `akacross.style` and `akacross.interface` are here but not in DEPENDENCIES,
+    because driving.settings requires them directly - a missing copy used to
+    fail inside that module rather than being named up front.
+]]
+local LIB_URL = 'https://gitlab.com/akacross/driving/-/raw/main/lib/'
+local OWN_FILES = {
+    'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua',
+    'akacross/cursor.lua', 'akacross/deps.lua', 'akacross/functions.lua',
+    'akacross/imgui_funcs.lua', 'akacross/interface.lua', 'akacross/keybinds.lua',
+    'akacross/scale.lua', 'akacross/style.lua', 'akacross/window.lua',
+    'driving/gearbox.lua', 'driving/settings.lua', 'driving/speedo.lua',
+}
+
+--[[
+    SELF-HEAL, and why it runs before a single require().
+
+    An install missing part of lib/ used to be terminal: deps.load() named the
+    modules it could not find and the mod refused to start, with no way back
+    except unpacking the archive again. That is exactly what a partial
+    extraction produces - drop in the entry, miss lib/akacross, and every shared
+    module is gone.
+
+    So: check the files first, fetch what is absent, reload once.
+
+    This runs BEFORE require() of anything, because the point is to repair the
+    very files require() is about to look for, and it uses nothing but
+    MoonLoader natives - reaching for akacross.deps here would make the healer
+    depend on a file it exists to restore.
+
+    Reload rather than continue: the entry builds its config tables, windows and
+    keybinds at load time, so there is no seam to resume from once files arrive.
+
+    LOOP GUARD: a reload after a download that fixed nothing would cycle
+    forever. The marker records what was attempted; if the same files are still
+    missing next pass, the mod reports and stays down.
+]]
+local function selfHeal()
+    local libDir = getWorkingDirectory() .. '\\lib\\'
+    local marker = getWorkingDirectory() .. '\\config\\driving\\.selfheal'
+
+    local missing = {}
+    for _, rel in ipairs(OWN_FILES) do
+        local path = libDir .. rel:gsub('/', '\\')
+        local f = io.open(path, 'rb')
+        if f then
+            local head = f:read(16)
+            f:close()
+            if not head or #head == 0 then missing[#missing + 1] = rel end
+        else
+            missing[#missing + 1] = rel
+        end
+    end
+    if #missing == 0 then return false end
+
+    local want = table.concat(missing, ',')
+    local mf = io.open(marker, 'rb')
+    local prev = mf and mf:read('*a') or nil
+    if mf then mf:close() end
+    if prev == want then
+        print(("[DRV] %d file(s) still missing after a repair attempt - not retrying:")
+            :format(#missing))
+        for _, rel in ipairs(missing) do print("       lib/" .. rel) end
+        print("[DRV] reinstall from https://gitlab.com/akacross/driving/-/releases")
+        os.remove(marker)
+        return false
+    end
+
+    createDirectory(getWorkingDirectory() .. '\\config')
+    createDirectory(getWorkingDirectory() .. '\\config\\driving')
+    mf = io.open(marker, 'wb')
+    if mf then mf:write(want); mf:close() end
+
+    print(("[DRV] %d file(s) missing from lib/ - repairing from the release repo")
+        :format(#missing))
+
+    local done, total = 0, #missing
+    for _, rel in ipairs(missing) do
+        local path = libDir .. rel:gsub('/', '\\')
+        local dir = path:match('^(.*)\\[^\\]+$')
+        if dir then createDirectory(dir) end
+        downloadUrlToFile(LIB_URL .. rel, path, function(_, status)
+            if status == 6 then done = done + 1 end
+        end)
+    end
+
+    lua_thread.create(function()
+        local waited = 0
+        while done < total and waited < 60000 do wait(250); waited = waited + 250 end
+        wait(500)  -- settle: status 6 fires before the handle closes
+
+        local bad = {}
+        for _, rel in ipairs(missing) do
+            local path = libDir .. rel:gsub('/', '\\')
+            local ok = false
+            local f = io.open(path, 'rb')
+            if f then
+                local head = f:read(256) or ''
+                f:close()
+                ok = #head > 0 and not head:find('^%s*<') and loadfile(path) ~= nil
+            end
+            if not ok then os.remove(path); bad[#bad + 1] = rel end
+        end
+
+        if #bad > 0 then
+            print(("[DRV] repair failed for %d file(s); check your connection"):format(#bad))
+            for _, rel in ipairs(bad) do print("       lib/" .. rel) end
+            return
+        end
+        os.remove(marker)
+        print("[DRV] repaired - reloading")
+        thisScriptRef:reload()
+    end)
+    return true
+end
+
+if selfHeal() then
+    function main() wait(-1) end
+    return
+end
 
 -- akacross.deps is OPTIONAL: deleting lib/akacross/deps.lua must never stop a
 -- script loading. Same fallback shape as autofps (docs/SHARED_RUNTIME.md).
