@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.1")
+script_version("0.1.2")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
