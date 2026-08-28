@@ -373,9 +373,36 @@ local function renderSpeedo()
     -- where the needle sweeps once the revs come up - it was drawn over the
     -- needle at high rpm. The panel corner outside the arc is dead space at
     -- every size, so it lives there instead.
-    if st.manual then
-        centredText(drawList, font, 9.0 * u, pos.x + 27.0 * u, pos.y + 15.0 * u,
-            u32(Speedo.TextColor, 0.7), "MANUAL")
+    -- Manual/Auto badge rendered as a draw-list button: hover feedback and
+    -- click detection.
+    do
+        local badgeText = st.manual and "MANUAL" or "AUTO"
+        local px = 9.0 * u
+        local bx = pos.x + 27.0 * u
+        local by = pos.y + 15.0 * u
+        local sizeT = font:CalcTextSizeA(px, 9999.0, 0.0, badgeText)
+        local padX, padY = 6.0 * u, 3.0 * u
+        local left = bx - sizeT.x * 0.5 - padX
+        local top = by - sizeT.y * 0.5 - padY
+        local right = bx + sizeT.x * 0.5 + padX
+        local bottom = by + sizeT.y * 0.5 + padY
+
+        local mouse = imgui.GetMousePos()
+        local hovered = mouse.x >= left and mouse.x <= right and mouse.y >= top and mouse.y <= bottom
+        local clicked = hovered and imgui.IsMouseClicked(0)
+
+        -- background + border
+        local bgCol = hovered and u32(Speedo.AccentColor, 0.20) or u32(Speedo.BackgroundColor, 0.12, 0.0)
+        drawList:AddRectFilled(V(pA, left, top), V(pB, right, bottom), bgCol, 4.0 * u)
+        drawList:AddRect(V(pA, left, top), V(pB, right, bottom), u32(Speedo.TextColor, hovered and 0.9 or 0.25), 4.0 * u)
+
+        -- text
+        centredText(drawList, font, px, bx, by, u32(Speedo.TextColor, hovered and 1.0 or 0.7), badgeText)
+
+        if clicked then
+            Gearbox.Enable[0] = not Gearbox.Enable[0]
+            gearboxM.setEnabled(Gearbox.Enable[0])
+        end
     end
 end
 

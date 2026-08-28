@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.2")
+script_version("0.1.3")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
@@ -24,6 +24,13 @@ local thisScriptRef = thisScript()
 local scriptName    = thisScriptRef.name
 local scriptVersion = thisScriptRef.version
 local shortName     = "drv"
+
+-- Exit gate. Set true in onScriptTerminate so the OnFrame draw callback stops
+-- before the D3D teardown. docs/CRASH_ANALYSIS.md step 0 (the #7/#8/#9 family):
+-- the fault fires on a plain /q quit, drawing into a device that is being
+-- released, so a renderer that keeps running through teardown is the exposure.
+-- carbCrosshair.lua:824 is the reference implementation.
+local terminating = false
 
 -- ---------------------------------------------------------------------------
 -- Dependencies
@@ -96,85 +103,70 @@ local OWN_FILES = {
     forever. The marker records what was attempted; if the same files are still
     missing next pass, the mod reports and stays down.
 ]]
-local function selfHeal()
-    local libDir = getWorkingDirectory() .. '\\lib\\'
-    local marker = getWorkingDirectory() .. '\\config\\driving\\.selfheal'
-
-    local missing = {}
-    for _, rel in ipairs(OWN_FILES) do
-        local path = libDir .. rel:gsub('/', '\\')
-        local f = io.open(path, 'rb')
-        if f then
-            local head = f:read(16)
-            f:close()
-            if not head or #head == 0 then missing[#missing + 1] = rel end
-        else
-            missing[#missing + 1] = rel
-        end
-    end
-    if #missing == 0 then return false end
-
-    local want = table.concat(missing, ',')
-    local mf = io.open(marker, 'rb')
-    local prev = mf and mf:read('*a') or nil
-    if mf then mf:close() end
-    if prev == want then
-        print(("[DRV] %d file(s) still missing after a repair attempt - not retrying:")
-            :format(#missing))
-        for _, rel in ipairs(missing) do print("       lib/" .. rel) end
-        print("[DRV] reinstall from https://gitlab.com/akacross/driving/-/releases")
-        os.remove(marker)
+-- BOOTSTRAP: fetch the healer itself, if the healer is what is missing.
+-- deps.selfHeal repairs lib/, and it lives in lib/akacross/deps.lua, so it is
+-- the one file it cannot restore - and it is exactly the file a partial
+-- extraction drops. Twelve lines of natives, then reload. This is the only
+-- part that cannot be shared, because it is what makes the shared thing
+-- loadable. See lib/akacross/deps.lua.
+local function bootstrapDeps()
+    if type(lua_thread) ~= 'table' or type(downloadUrlToFile) ~= 'function' then
         return false
     end
-
-    createDirectory(getWorkingDirectory() .. '\\config')
-    createDirectory(getWorkingDirectory() .. '\\config\\driving')
-    mf = io.open(marker, 'wb')
-    if mf then mf:write(want); mf:close() end
-
-    print(("[DRV] %d file(s) missing from lib/ - repairing from the release repo")
-        :format(#missing))
-
-    local done, total = 0, #missing
-    for _, rel in ipairs(missing) do
-        local path = libDir .. rel:gsub('/', '\\')
-        local dir = path:match('^(.*)\\[^\\]+$')
-        if dir then createDirectory(dir) end
-        downloadUrlToFile(LIB_URL .. rel, path, function(_, status)
-            if status == 6 then done = done + 1 end
-        end)
+    local path = getWorkingDirectory() .. '\\lib\\akacross\\deps.lua'
+    local probe = io.open(path, 'rb')
+    if probe then
+        local head = probe:read(16)
+        probe:close()
+        if head and #head > 0 then return false end
     end
 
-    lua_thread.create(function()
-        local waited = 0
-        while done < total and waited < 60000 do wait(250); waited = waited + 250 end
-        wait(500)  -- settle: status 6 fires before the handle closes
-
-        local bad = {}
-        for _, rel in ipairs(missing) do
-            local path = libDir .. rel:gsub('/', '\\')
-            local ok = false
-            local f = io.open(path, 'rb')
-            if f then
-                local head = f:read(256) or ''
-                f:close()
-                ok = #head > 0 and not head:find('^%s*<') and loadfile(path) ~= nil
-            end
-            if not ok then os.remove(path); bad[#bad + 1] = rel end
+    print('[' .. shortName:upper() .. '] lib/akacross/deps.lua is missing - fetching it, then repairing the rest')
+    createDirectory(getWorkingDirectory() .. '\\lib')
+    createDirectory(getWorkingDirectory() .. '\\lib\\akacross')
+    downloadUrlToFile(LIB_URL .. 'akacross/deps.lua', path, function(_, status)
+        -- Reload rather than continue: everything below this point has already
+        -- decided deps is absent.
+        if status == 6 then
+            lua_thread.create(function()
+                wait(750)   -- settle: status 6 fires before the handle closes
+                if loadfile(path) then thisScriptRef:reload() end
+            end)
         end
-
-        if #bad > 0 then
-            print(("[DRV] repair failed for %d file(s); check your connection"):format(#bad))
-            for _, rel in ipairs(bad) do print("       lib/" .. rel) end
-            return
-        end
-        os.remove(marker)
-        print("[DRV] repaired - reloading")
-        thisScriptRef:reload()
     end)
     return true
 end
 
+if bootstrapDeps() then
+    function main() wait(-1) end
+    return
+end
+
+--[[
+    SELF-HEAL, through akacross.deps.
+
+    This was ~90 lines here, and the same ~90 lines in four other entries. The
+    implementation is deps.selfHeal now; what stays is the only part that was
+    ever per-mod - which files, from where, and where to put the loop-guard
+    marker.
+
+    SOFT-REQUIRED, and it has to be: deps.lua is itself one of the files a
+    broken install may be missing, so a healer that cannot be loaded simply
+    does not run. That is the honest answer rather than a fallback copy, which
+    is what the five copies were.
+]]
+local function selfHeal()
+    local okHeal, healer = pcall(require, 'akacross.deps')
+    if not (okHeal and type(healer) == 'table' and healer.selfHeal) then return false end
+    return healer.selfHeal{
+        label        = shortName:upper(),
+        files        = OWN_FILES,
+        baseUrl      = LIB_URL,
+        markerDir    = getWorkingDirectory() .. '\\config\\driving',
+        reinstallUrl = 'https://gitlab.com/akacross/driving/-/releases',
+        reload       = function() thisScriptRef:reload() end,
+    }
+end
 if selfHeal() then
     function main() wait(-1) end
     return
@@ -233,10 +225,14 @@ require('akacross.functions').install_globals()
 -- ---------------------------------------------------------------------------
 -- autobind.utils.formattedAddChatMessage is autobind-owned; this is the same
 -- two lines rather than a dependency on the script we are splitting away from.
-function formattedAddChatMessage(message, color)
-    if not isSampAvailable() then return end
-    sampAddChatMessage(("{%06x}[%s]{FFFFFF} %s"):format(color or 0xC8C8C8, scriptName, message), -1)
-end
+--[[
+    The chat tag.
+
+    `formattedAddChatMessage` used to be written out here, and identically in
+    four other entries - the shared runtime owns it now (akacross.functions).
+    All this does is tell it which name to print.
+]]
+setChatTag(scriptName)
 
 -- ---------------------------------------------------------------------------
 -- Config
@@ -641,6 +637,86 @@ windows:add('Speedometer', {
 local SETTINGS_DESIGN = {w = 720, h = 520}
 local settingsBody = imgui.ImVec2(0, 0)
 
+-- ---------------------------------------------------------------------------
+-- The status card
+-- ---------------------------------------------------------------------------
+--[[
+    What the window is configuring, live, at the top of it - the pattern autofps
+    settled on and akacross.style.card now carries for every mod here.
+
+    It earns its place in this one specifically because the gearbox has FOUR
+    ways of not being engaged that all look identical from the settings panel:
+    switched off, another script owning the claim, not in a vehicle, or in a
+    vehicle the box does not support. The Transmission tab could only ever show
+    the first of those.
+
+    Every string is cached on the value that decides it. style.card calls these
+    once per frame, and formatting a gear readout sixty times a second is
+    exactly the waste the rest of this mod avoids.
+]]
+local styleM = require('akacross.style')
+
+local cardCache = {onFor = nil, on = '', rightFor = nil, right = '', statusFor = nil, status = ''}
+
+local function cardTitle()
+    local on = Gearbox.Enable[0]
+    if cardCache.onFor ~= on then
+        cardCache.onFor = on
+        cardCache.on = on and 'MANUAL ON' or 'MANUAL OFF'
+    end
+    return cardCache.on
+end
+
+--- Gear and speed while driving, so the panel doubles as a readout when the
+--- gauge is off. Keyed on both, so it refreshes when either moves.
+local function cardRight()
+    local st = gearboxM.getState()
+    local key = st.manual and (st.gear * 10000 + math.floor(st.speedKmh)) or false
+    if cardCache.rightFor ~= key then
+        cardCache.rightFor = key
+        if not key then
+            cardCache.right = 'not driving'
+        else
+            cardCache.right = ('gear %s   %d km/h')
+                :format(gearboxM.gearLabel(st.gear), math.floor(st.speedKmh))
+        end
+    end
+    return cardCache.right
+end
+
+--- The most disabling reason wins, so the user is told the one thing actually
+--- stopping the box engaging rather than the first fact that happens to be
+--- false.
+local function cardStatus()
+    local st = gearboxM.getState()
+    local taken = claimsM and claimsM.deferring('gearbox.control') or nil
+    local key = taken or (not Gearbox.Enable[0] and 'off')
+        or (not st.inVehicle and 'out') or (st.manual and 'on') or 'idle'
+    if cardCache.statusFor ~= key then
+        cardCache.statusFor = key
+        if taken then
+            cardCache.status = ('%s owns the gearbox; this copy is standing down'):format(taken)
+        elseif key == 'off' then
+            cardCache.status = 'Manual transmission is switched off'
+        elseif key == 'out' then
+            cardCache.status = 'Not driving a vehicle the gearbox supports'
+        elseif key == 'on' then
+            cardCache.status = ('%d-speed box engaged'):format(st.numGears)
+        else
+            cardCache.status = 'Engaged, waiting on a drive gear'
+        end
+    end
+    return cardCache.status
+end
+
+local CARD = {
+    title = cardTitle,
+    right = cardRight,
+    status = cardStatus,
+    tooltip = 'Click to switch the manual transmission on or off.',
+    onClick = function() gearboxM.setEnabled(not Gearbox.Enable[0]) end,
+}
+
 --[[
     The rebindable keys. `trigger` is the Type the chord's LAST key gets, and it
     is the whole hold-vs-tap decision:
@@ -697,6 +773,8 @@ windows:add('Driving Settings', {
         scaleM.clampToScreen(size, 0.92)
     end,
     draw = function()
+        styleM.card(CARD)
+
         if imgui.BeginTabBar("##drvTabs") then
             if imgui.BeginTabItem("Transmission") then
                 if imgui.BeginChild("##drvGbxBody", bodySize(), false) then
@@ -768,7 +846,7 @@ scaleM.onRebuild(function() windows:buildSizes() end)
 -- from under the frame ImGui is already building and faults inside
 -- cimguidx9.dll (observed 2026-08-09: ACCESS_VIOLATION at cimguidx9.dll+0xD3D0
 -- the moment the UI scale slider moved).
-local mainFrame = imgui.OnFrame(function() return true end,
+local mainFrame = imgui.OnFrame(function() return not terminating end,
 function()
     if uiScaleDirty then
         uiScaleDirty = false
@@ -923,6 +1001,9 @@ end
 -- memory, so the restore is mandatory and must run even on a crash-unload.
 function onScriptTerminate(scr, quitGame)
     if scr == thisScriptRef then
+        -- Close the exit gate first: everything below can yield or fault,
+        -- and the renderer must not still be drawing while it does.
+        terminating = true
         pcall(function() gearboxM.shutdown() end)
         pcall(function() cfg:save() end)
         if claimsM then pcall(claimsM.shutdown) end

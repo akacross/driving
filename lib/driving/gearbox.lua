@@ -717,6 +717,40 @@ local function shutdown()
     unpatchAll()
 end
 
+--- TEST SEAM. Not part of the module's API and not called anywhere in the mod.
+---
+--- Everything below is filled from a real vehicle's handling block by
+--- takeOver(), which cannot run headless: all memory access is gated on
+--- MOONDEV, so with no game process there is no gear table, no patched
+--- pointer, and nothing for the host suite to assert against.
+---
+--- Exposing it as one accessor rather than a setter per field keeps the
+--- module's surface to a single key, and keeps the arrangement explicit: the
+--- suite says what state it is creating instead of reaching into closures.
+--- Same intent as wanted.ui's `_setAvailableForTest`.
+function M._internalsForTest()
+    return {
+        -- The gear table a vehicle would have supplied. `gears` is indexed
+        -- [0..n] where 0 is reverse, each entry {max = <per-frame units>}.
+        setGearTable = function(n, gears) numGears, pristineGears = n, gears end,
+
+        getGear = function() return gear end,
+        setGear = function(g) gear = g end,
+
+        -- The handling-pointer bookkeeping restore() is responsible for
+        -- clearing. Tests must be able to SET it: headless it is never
+        -- populated, so asserting it ends up nil would otherwise be vacuous.
+        getPatch = function() return patchedVehPtr, patchedVehHandle, originalHandling end,
+        setPatch = function(p, h, o) patchedVehPtr, patchedVehHandle, originalHandling = p, h, o end,
+
+        getNodPending = function() return nodPending end,
+        setNodPending = function(v) nodPending = v end,
+
+        getClutchAt = function() return clutchAt end,
+        setClutchAt = function(v) clutchAt = v end,
+    }
+end
+
 M.GEAR_REVERSE   = GEAR_REVERSE
 M.GEAR_NEUTRAL   = GEAR_NEUTRAL
 M.KMH_PER_MS     = KMH_PER_MS
