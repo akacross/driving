@@ -10,6 +10,8 @@ Gearbox and speedometer are one mod, not two: the gauge reads the gearbox's
 drivetrain telemetry for its gear block and rev needle. They are the same
 feature seen twice.
 
+![The driving settings window](media/menu.png)
+
 ## Install
 
 Drop the archive's contents into your `moonloader` folder, keeping the tree:
