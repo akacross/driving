@@ -15,7 +15,7 @@
     driving modules; the entry owns them.
 ]]
 
-local M = { _VERSION = '0.1.0' }
+local M = { _VERSION = '0.2.0' }
 
 local imgui = require('mimgui')
 local scaleM = require('akacross.scale')
@@ -154,7 +154,8 @@ function M.renderTransmission()
     imgui_funcs.CustomTooltip("Revs at which the gauge lights the shift arrow and the gear block asks for the next gear.")
 end
 
---- The gauge: what it shows and how it looks.
+--- The gauge: what it shows and how big it is. The colours are
+--- renderAppearance below.
 function M.renderSpeedo()
     seed()
     style.section("Speedometer")
@@ -187,9 +188,29 @@ function M.renderSpeedo()
     imgui.SliderFloat("##SpeedoRedline", Speedo.Redline, 0.40, 0.99, "%.2f")
     style.endLabelled()
     imgui_funcs.CustomTooltip("Fraction of the sweep painted red.")
+end
+
+--[[
+    How the gauge LOOKS, split off the Speedometer tab (0.2.0).
+
+    One panel used to carry both what the gauge shows and every colour in it,
+    and at the window's design height the last two colour rows were below the
+    fold - the redline and text pickers could only be reached by scrolling a
+    tab that gave no sign it scrolled. They are also two genuinely different
+    jobs: the tab above decides what the instrument reads, this one decides how
+    it is painted, and nothing here changes a number.
+
+    Rounding comes with them rather than staying above: it is the corner radius
+    of the gauge's own background plate, which is only meaningful next to the
+    background and border it rounds.
+]]
+function M.renderAppearance()
+    seed()
+    style.section("Plate")
     style.labelled("Rounding")
     imgui.SliderFloat("##SpeedoRounding", Speedo.Rounding, 0.0, 24.0, "%.0f")
     style.endLabelled()
+    imgui_funcs.CustomTooltip("Corner radius of the gauge's background plate.")
     checkbox("Background", "SpeedoBg", Speedo.ShowBackground)
     imgui.SameLine()
     editColor('##SpeedoBgClr', buffers.background, Speedo.BackgroundColor, "Background", true)
@@ -199,6 +220,8 @@ function M.renderSpeedo()
     style.labelled("Border size")
     imgui.SliderFloat("##SpeedoBorderSize", Speedo.BorderSize, 0.0, 8.0, "%.1f")
     style.endLabelled()
+
+    style.section("Dial")
     editColor('##SpeedoAccentClr', buffers.accent, Speedo.AccentColor, "Accent", true)
     imgui.SameLine()
     editColor('##SpeedoNeedleClr', buffers.needle, Speedo.NeedleColor, "Needle", true)

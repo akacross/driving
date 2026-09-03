@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.3")
+script_version("0.1.4")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
@@ -208,6 +208,45 @@ local speedoM  = modules.speedoM
 local settingsM = modules.settingsM
 
 local new = imgui.new
+
+--[[
+    THE ACCENT, AND THE TITLE BAR FILL.
+
+    The whole theme change for this mod is two arguments. akacross.style 0.5.0
+    takes the accent pair as parameters and deriveAccentColors pushes them through the
+    section headings, the card edge and title, the checkmarks, the slider grabs,
+    the tab highlights and the registry's default title bar - so the metrics,
+    the greys and the rounding stay the shared theme's and this mod keeps
+    tracking it when that file changes. There is no palette here and there is
+    not going to be one.
+
+    TWO COLOURS, BECAUSE THERE ARE TWO JOBS. ACCENT is the LIVE mark - check
+    marks, slider grabs, the section headings, the card edge - and it is meant
+    to be bright, because those are small. ACCENT_DIM is the RESTING FILL:
+    tabs, headers, hover states, borders, separators. Those are large areas,
+    and painting them at full accent turns a selected tab into a solid bar of
+    pure colour with the label sitting on top of it. #1C6E78 is autofps's own
+    dim half of the same pair, so this is that palette rather than a guess.
+
+    style.apply takes both (0.5.0); pass one and it behaves like 0.4.0, pass
+    none and the shared purple pair is unchanged.
+
+    {r,g,b} floats: that is what style.toAccent takes (it also accepts an ImVec4
+    out of a colour picker, which is how autobind feeds it a user setting). A
+    hex integer is silently ignored and the shared purple comes back. Each mod
+    declares its own pair rather than reading one from akacross.style, because
+    autobind's accent is a USER SETTING - the shared module owns the role split,
+    not the hue.
+
+    TITLEBAR_FILL is the second half. window 0.3.0's default onTitleBar lets the
+    bar fill default to the active accent, which renders as a solid cyan strip;
+    autofps's bar is the dark panel colour with the accent kept for the things
+    that are actually live. styleM.titleBar takes `color` for exactly this, so
+    the bar below is still the shared one taking an argument.
+]]
+local ACCENT = {0x3A / 255, 0xCF / 255, 0xDE / 255}          -- autofps cyan #3ACFDE
+local ACCENT_DIM = {0x1C / 255, 0x6E / 255, 0x78 / 255}      -- the resting fill, #1C6E78
+local TITLEBAR_FILL = imgui.ImVec4(0x1A / 255, 0x20 / 255, 0x29 / 255, 1.0)  -- #1A2029
 
 -- akacross.functions does setfenv(1, extra_funcs), so everything that LOOKS
 -- like a global definition in that file (keycheck, PressTypes, getZoneName,
@@ -549,7 +588,7 @@ uiScaleDirty = false
 function commitUIScale()
     scaleM.recompute(Settings.uiScale[0])
     rebuildFontAtlas()
-    pcall(function() require('akacross.style').apply() end)
+    pcall(function() require('akacross.style').apply(ACCENT, ACCENT_DIM) end)
     if windows then windows:buildSizes() end
 end
 
@@ -599,13 +638,32 @@ imgui.OnInitialize(function()
         imgui.GetIO().Fonts:AddFontFromFileTTF(fontDefaultPath, fontData.speedo.size[0])
 
     -- shared theme; every metric in it is scaled, so commitUIScale re-applies it
-    require('akacross.style').apply()
+    require('akacross.style').apply(ACCENT, ACCENT_DIM)
 end)
 
 local mousePos = imgui.ImVec2(0, 0)
 local noBackground = imgui.ImVec4(0, 0, 0, 0)
 
-windows = windowM.new{screenRes = screenRes, mousePos = mousePos}
+windows = windowM.new{
+    screenRes = screenRes,
+    mousePos = mousePos,
+    -- The registry's own bar with one option changed - see TITLEBAR_FILL above.
+    -- Overlays (the speedometer) never reach this: they carry NoTitleBar of
+    -- their own and the registry skips the hook for them.
+    onTitleBar = function(name, title)
+        local e = windows and windows:get(name)
+        if not e then return end
+        local h = e.titlebarHeight and e.titlebarHeight[0]
+        require('akacross.style').titleBar{
+            title = title,
+            color = TITLEBAR_FILL,
+            -- the number the drag zone uses, so what you can see and what you
+            -- can grab stay one rectangle
+            scaledHeight = (h and h > 0) and h or nil,
+            onClose = function() e.open[0] = false end,
+        }
+    end,
+}
 
 windows:add('Speedometer', {
     open = Windows.states.Speedometer,
@@ -634,7 +692,14 @@ windows:add('Speedometer', {
 -- Tabbed and explicitly sized, for the same reason fastmap's is: as one
 -- auto-resizing column this panel was ~700px tall and would run off a smaller
 -- screen with the footer buttons unreachable.
-local SETTINGS_DESIGN = {w = 720, h = 520}
+--
+-- The height is the TALLEST tab's, measured rather than guessed: Transmission
+-- runs eleven rows under two headings and at 520 its last slider sat under the
+-- fold behind a scrollbar. Nothing scrolls at 540. The shorter tabs carry dead
+-- space below their last row, which is what a fixed-size tabbed window costs;
+-- the alternative was one thirteen-row Speedometer tab mixing the readout, the
+-- geometry and six colour pickers, and that is the crowding this pass removes.
+local SETTINGS_DESIGN = {w = 720, h = 540}
 local settingsBody = imgui.ImVec2(0, 0)
 
 -- ---------------------------------------------------------------------------
@@ -760,7 +825,7 @@ windows:add('Driving Settings', {
     pos = Windows.positions.Settings,
     pivot = imgui.ImVec2(0.5, 0.5),
     size = imgui.ImVec2(SETTINGS_DESIGN.w, SETTINGS_DESIGN.h),
-    flags = imgui.WindowFlags.NoResize + imgui.WindowFlags.NoCollapse
+    flags = imgui.WindowFlags.NoResize + imgui.WindowFlags.NoCollapse + imgui.WindowFlags.NoTitleBar
         + imgui.WindowFlags.NoSavedSettings,
     borderSize = new.float(1),
     dragging = new.bool(true),
@@ -786,6 +851,15 @@ windows:add('Driving Settings', {
             if imgui.BeginTabItem("Speedometer") then
                 if imgui.BeginChild("##drvSpdBody", bodySize(), false) then
                     settingsM.renderSpeedo()
+                end
+                imgui.EndChild()
+                imgui.EndTabItem()
+            end
+            -- Appearance sits next to Speedometer, not after Keybinds: the two
+            -- are read together when you are setting the gauge up.
+            if imgui.BeginTabItem("Appearance") then
+                if imgui.BeginChild("##drvLookBody", bodySize(), false) then
+                    settingsM.renderAppearance()
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
@@ -906,6 +980,9 @@ local lastFired = {}
     on the press that bound it.
 ]]
 function onWindowMessage(msg, wparam, lparam)
+    -- Escape closes the top menu instead of opening the game's pause screen.
+    if windowM.escapeKey(msg, wparam, lparam) then return end
+
     -- WM_KEYDOWN / WM_SYSKEYDOWN only: KEYUP would bind on release, and CHAR
     -- gives a character rather than a key.
     if msg == 256 or msg == 260 then

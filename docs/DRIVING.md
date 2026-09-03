@@ -82,6 +82,12 @@ binds empty - and restore the defaults once, logging
 automatic resolution factor, because a readable menu and a readable instrument
 are rarely the same size. The Interface tab reports both.
 
+**Escape closes the top menu** instead of opening GTA's pause screen. Press it
+again and it closes the next one down; it is not taken while chat, a dialog, the
+SAMPFUNCS console or the pause menu is up, and a click-through overlay ignores
+it entirely. This lives in `akacross.window` so every mod behaves the same way -
+see [API.md](API.md#escape-closes-the-menu).
+
 ## Config
 
 `config/driving/`:
@@ -125,10 +131,10 @@ quiet rather than fighting for the handling pointer.
 
 | File | Lines | Does |
 |---|---:|---|
-| `driving.lua` | ~700 | Entry: deps, config, windows, keybinds, commands, the main loop, teardown |
-| `lib/driving/gearbox.lua` | ~735 | The transmission: handling clone, gear fence, drivetrain telemetry, `shutdown()` |
-| `lib/driving/speedo.lua` | ~390 | The gauge: one `ImDrawList` pass - arc, scale, needle, readout, gear block, shift lights |
-| `lib/driving/settings.lua` | ~270 | The Transmission / Speedometer tabs |
+| `driving.lua` | ~1,017 | Entry: deps, config, windows, keybinds, commands, the main loop, teardown |
+| `lib/driving/gearbox.lua` | ~768 | The transmission: handling clone, gear fence, drivetrain telemetry, `shutdown()` |
+| `lib/driving/speedo.lua` | ~415 | The gauge: one `ImDrawList` pass - arc, scale, needle, readout, gear block, shift lights |
+| `lib/driving/settings.lua` | ~245 | The Transmission / Speedometer tabs |
 
 ## Known gaps
 
