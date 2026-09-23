@@ -5,47 +5,24 @@
     renderDrivingSettings) with the same controls, ranges and tooltips, so a
     user moving to this mod finds the same knobs in the same order.
 
-    Deliberately does NOT depend on autobind/ui/{style,widgets}. Those pull in
-    the font atlas, the icon set and autobind's colour tables - a lot of weight
-    for what this needs, which is checkboxes, sliders and a colour picker.
-    editColor is the one helper worth having and it is twenty lines, so it
-    lives here rather than dragging ui.style across.
+    Deliberately does NOT depend on autobind/ui/{style,widgets}. The small
+    shared akacross.ui module provides the colour editor without that stack.
 
     Gearbox and Speedo are read as globals at call time, same as the other
     driving modules; the entry owns them.
 ]]
 
-local M = { _VERSION = '0.2.0' }
+local M = { _VERSION = '0.2.1' }
 
-local imgui = require('mimgui')
+local imgui = require('akacross.mimgui')
 local scaleM = require('akacross.scale')
 local imgui_funcs = require('akacross.imgui_funcs')
 local style = require('akacross.style')
 local ifaceM = require('akacross.interface')  -- the Interface tab, shared with fastmap
+local uiM = require('akacross.ui')
 local gearboxM = require('driving.gearbox')
 
 local new = imgui.new
-
--- Colour picker. ImGui edits a float[4]; the config holds an ImVec4, so the
--- buffer is synced in before the widget and back out only when it reports a
--- change. Same shape as autobind's ui.style.editColor.
-local function editColor(label, buffer, colorVec, displayLabel, useAlpha)
-    local changed = false
-    buffer[0], buffer[1], buffer[2] = colorVec.x, colorVec.y, colorVec.z
-    if useAlpha then buffer[3] = colorVec.w end
-
-    local flags = imgui.ColorEditFlags.NoInputs + imgui.ColorEditFlags.NoLabel
-        + (useAlpha and imgui.ColorEditFlags.AlphaBar or 0)
-    local fn = useAlpha and imgui.ColorEdit4 or imgui.ColorEdit3
-    if fn(label .. displayLabel, buffer, flags) then
-        colorVec.x, colorVec.y, colorVec.z = buffer[0], buffer[1], buffer[2]
-        if useAlpha then colorVec.w = buffer[3] end
-        changed = true
-    end
-    imgui.SameLine()
-    imgui.Text(displayLabel)
-    return changed
-end
 
 -- One buffer per colour, allocated once. Allocating inside the render loop
 -- would churn a cdata object every frame the window is open.
@@ -213,21 +190,21 @@ function M.renderAppearance()
     imgui_funcs.CustomTooltip("Corner radius of the gauge's background plate.")
     checkbox("Background", "SpeedoBg", Speedo.ShowBackground)
     imgui.SameLine()
-    editColor('##SpeedoBgClr', buffers.background, Speedo.BackgroundColor, "Background", true)
+    uiM.editColor('##SpeedoBgClr', buffers.background, Speedo.BackgroundColor, "Background", true)
     checkbox("Border", "SpeedoBorder", Speedo.ShowBorder)
     imgui.SameLine()
-    editColor('##SpeedoBorderClr', buffers.border, Speedo.BorderColor, "Border", true)
+    uiM.editColor('##SpeedoBorderClr', buffers.border, Speedo.BorderColor, "Border", true)
     style.labelled("Border size")
     imgui.SliderFloat("##SpeedoBorderSize", Speedo.BorderSize, 0.0, 8.0, "%.1f")
     style.endLabelled()
 
     style.section("Dial")
-    editColor('##SpeedoAccentClr', buffers.accent, Speedo.AccentColor, "Accent", true)
+    uiM.editColor('##SpeedoAccentClr', buffers.accent, Speedo.AccentColor, "Accent", true)
     imgui.SameLine()
-    editColor('##SpeedoNeedleClr', buffers.needle, Speedo.NeedleColor, "Needle", true)
-    editColor('##SpeedoRedlineClr', buffers.redline, Speedo.RedlineColor, "Redline", true)
+    uiM.editColor('##SpeedoNeedleClr', buffers.needle, Speedo.NeedleColor, "Needle", true)
+    uiM.editColor('##SpeedoRedlineClr', buffers.redline, Speedo.RedlineColor, "Redline", true)
     imgui.SameLine()
-    editColor('##SpeedoTextClr', buffers.text, Speedo.TextColor, "Text", true)
+    uiM.editColor('##SpeedoTextClr', buffers.text, Speedo.TextColor, "Text", true)
 end
 
 --- Scaling. The tab itself is akacross.interface, shared with fastmap so the

@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.5")
+script_version("0.1.6")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
@@ -40,7 +40,7 @@ local DEPENDENCIES = {
     {name = 'ffi',               var = 'ffi'},
     {name = 'memory',            var = 'memory'},
     {name = 'bit',               var = 'bit'},
-    {name = 'mimgui',            var = 'imgui'},
+    {name = 'akacross.mimgui',            var = 'imgui'},
     {name = 'game.keys',         var = 'gkeys'},
     {name = 'akacross.colors',   var = 'colors'},     -- clr_* globals (this one IS a load side effect)
     {name = 'akacross.functions',var = 'extra_funcs'},-- keycheck etc, via install_globals below
@@ -48,7 +48,9 @@ local DEPENDENCIES = {
     {name = 'akacross.config',   var = 'configM'},
     {name = 'akacross.window',   var = 'windowM'},
     {name = 'akacross.cursor',   var = 'cursorM'},
+    {name = 'akacross.notifications', var = 'notification'},
     {name = 'akacross.keybinds', var = 'keybindsM'},  -- the rebind editor, shared with fastmap
+    {name = 'akacross.font_atlas', var = 'fontAtlasM'},
     {name = 'akacross.claims',   var = 'claimsM', required = false},
     {name = 'driving.gearbox',   var = 'gearboxM'},
     {name = 'driving.speedo',    var = 'speedoM'},
@@ -67,16 +69,19 @@ local DEPENDENCIES = {
     game.keys) are excluded: not ours to redistribute from this repo, and a
     missing one is a broken install rather than a missing update.
 
-    `akacross.style` and `akacross.interface` are here but not in DEPENDENCIES,
-    because driving.settings requires them directly - a missing copy used to
-    fail inside that module rather than being named up front.
+    `akacross.style`, `akacross.interface` and `akacross.ui` are here but not
+    in DEPENDENCIES because driving.settings requires them directly.
 ]]
 local LIB_URL = 'https://gitlab.com/akacross/driving/-/raw/main/lib/'
 local OWN_FILES = {
-    'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua',
+    'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua', 'akacross/carbJsonConfig.lua',
     'akacross/cursor.lua', 'akacross/deps.lua', 'akacross/hash.lua', 'akacross/functions.lua',
-    'akacross/imgui_funcs.lua', 'akacross/interface.lua', 'akacross/keybinds.lua',
-    'akacross/scale.lua', 'akacross/style.lua', 'akacross/window.lua',
+    'akacross/notifications.lua',
+    'akacross/font_atlas.lua', 'akacross/hotkeys.lua', 'akacross/imgui_funcs.lua', 'akacross/interface.lua',
+    'akacross/keybinds.lua', 'akacross/scale.lua', 'akacross/style.lua', 'akacross/ui.lua', 'akacross/window.lua',
+    'akacross/overlay_client.lua', 'akacross/overlay_host.lua',
+    'akacross/overlay_queue.lua', 'akacross/overlay_painter.lua',
+    'akacross/overlay_windows.lua',
     'driving/gearbox.lua', 'driving/settings.lua', 'driving/speedo.lua',
 }
 
@@ -106,7 +111,7 @@ local OWN_FILES = {
 -- BOOTSTRAP: fetch the healer itself, if the healer is what is missing.
 -- deps.selfHeal repairs lib/, and it lives in lib/akacross/deps.lua, so it is
 -- the one file it cannot restore - and it is exactly the file a partial
--- extraction drops. Twelve lines of natives, then reload. This is the only
+-- extraction drops. This native-only stage then reloads. It is the only
 -- part that cannot be shared, because it is what makes the shared thing
 -- loadable. See lib/akacross/deps.lua.
 local function bootstrapDeps()
@@ -117,10 +122,10 @@ local function bootstrapDeps()
     local probe = io.open(path, 'rb')
     local text = probe and probe:read('*a') or ''
     if probe then probe:close() end
-    -- Present AND able to resolve release manifests (deps 0.5.0 `sync`). An
+    -- Present AND able to run the shared entry startup (deps 0.8.0 `prepare`). An
     -- older copy is replaced at most once per script version: the marker stops
     -- a branch still serving the old file from being refetched every launch.
-    if text:find('function deps.sync', 1, true) then return false end
+    if text:find('function deps.prepare', 1, true) then return false end
     if #text > 0 then
         local markerDir = getWorkingDirectory() .. '\\config\\driving'
         local mf = io.open(markerDir .. '\\.depsboot', 'rb')
@@ -166,80 +171,32 @@ if bootstrapDeps() then
 end
 
 --[[
-    SELF-HEAL, through akacross.deps.
-
-    This was ~90 lines here, and the same ~90 lines in four other entries. The
-    implementation is deps.selfHeal now; what stays is the only part that was
-    ever per-mod - which files, from where, and where to put the loop-guard
-    marker.
-
-    SOFT-REQUIRED, and it has to be: deps.lua is itself one of the files a
-    broken install may be missing, so a healer that cannot be loaded simply
-    does not run. That is the honest answer rather than a fallback copy, which
-    is what the five copies were.
+    Everything after the stage-zero fetch is shared by deps.prepare. Only the
+    release data remains here: dependencies, URLs, paths, version and reload.
 ]]
-local function selfHeal()
-    local okHeal, healer = pcall(require, 'akacross.deps')
-    if not (okHeal and type(healer) == 'table') then return false end
-    --[[
-        deps 0.5.0 resolves this release's manifest (lib/driving/manifest.lua)
-        against every other installed mod's: missing, stale and incompatible
-        libraries are repaired, and a library another mod needs older is left
-        alone. It falls back to the missing-files-only heal below when no
-        manifest for this version can be had (a working copy).
-    ]]
-    if healer.sync then
-        return healer.sync{
-            label        = shortName:upper(),
-            mod          = 'driving',
-            version      = scriptVersion,
-            manifestUrls = {
-                'https://gitlab.com/akacross/driving/-/raw/main/lib/driving/manifest.lua',
-                'https://gitlab.com/akacross/driving/-/raw/v' .. scriptVersion .. '/lib/driving/manifest.lua',
-            },
-            files        = OWN_FILES,
-            baseUrl      = LIB_URL,
-            markerDir    = getWorkingDirectory() .. '\\config\\driving',
-            reinstallUrl = 'https://gitlab.com/akacross/driving/-/releases',
-            reload       = function() thisScriptRef:reload() end,
-        }
-    end
-    if not healer.selfHeal then return false end
-    return healer.selfHeal{
-        label        = shortName:upper(),
-        files        = OWN_FILES,
-        baseUrl      = LIB_URL,
-        markerDir    = getWorkingDirectory() .. '\\config\\driving',
-        reinstallUrl = 'https://gitlab.com/akacross/driving/-/releases',
-        reload       = function() thisScriptRef:reload() end,
-    }
-end
-if selfHeal() then
-    function main() wait(-1) end
+local okDeps, deps = pcall(require, 'akacross.deps')
+if not (okDeps and type(deps) == 'table' and deps.prepare) then
+    print('[DRIVING] cannot start - lib/akacross/deps.lua is unavailable')
     return
 end
-
--- akacross.deps is OPTIONAL: deleting lib/akacross/deps.lua must never stop a
--- script loading. Same fallback shape as autofps (docs/SHARED_RUNTIME.md).
-local modules, depReport
-local okDeps, deps = pcall(require, 'akacross.deps')
-if okDeps and type(deps) == 'table' and deps.load then
-    modules, depReport = deps.load(DEPENDENCIES, {label = shortName:upper()})
-else
-    modules, depReport = {}, {ok = true, missing = {}}
-    for _, dep in ipairs(DEPENDENCIES) do
-        local ok, result = pcall(require, dep.name)
-        if ok and result then
-            modules[dep.var] = result
-        elseif dep.required ~= false then
-            depReport.ok = false
-            depReport.missing[#depReport.missing + 1] = dep.name
-        end
-    end
-    if not depReport.ok then
-        print(("[%s] cannot start - missing required module(s): %s")
-            :format(shortName:upper(), table.concat(depReport.missing, ", ")))
-    end
+local modules, depReport, repairing = deps.prepare{
+    label        = shortName:upper(),
+    mod          = 'driving',
+    version      = scriptVersion,
+    manifestUrls = {
+        'https://gitlab.com/akacross/driving/-/raw/main/lib/driving/manifest.lua',
+        'https://gitlab.com/akacross/driving/-/raw/v' .. scriptVersion .. '/lib/driving/manifest.lua',
+    },
+    files        = OWN_FILES,
+    baseUrl      = LIB_URL,
+    markerDir    = getWorkingDirectory() .. '\\config\\driving',
+    reinstallUrl = 'https://gitlab.com/akacross/driving/-/releases',
+    reload       = function() thisScriptRef:reload() end,
+    dependencies = DEPENDENCIES,
+}
+if repairing then
+    function main() wait(-1) end
+    return
 end
 if not depReport.ok then return end
 
@@ -248,7 +205,9 @@ local scaleM   = modules.scaleM
 local configM  = modules.configM
 local windowM  = modules.windowM
 local cursorM  = modules.cursorM
+local notification = modules.notification
 local keybindsM = modules.keybindsM
+local fontAtlasM = modules.fontAtlasM
 local claimsM  = modules.claimsM
 local gearboxM = modules.gearboxM
 local speedoM  = modules.speedoM
@@ -424,29 +383,14 @@ end
 -- the user has since changed on this side.
 local function migrateFromAutobind()
     local wd = getWorkingDirectory()
-    local from = wd .. '\\config\\autobind\\'
-    local to = wd .. '\\config\\driving\\'
-    for _, name in ipairs({'gearbox.json', 'speedo.json'}) do
-        local dst = to .. name
-        local probe = io.open(dst, 'r')
-        if probe then
-            probe:close()
-        else
-            local src = io.open(from .. name, 'rb')
-            if src then
-                local body = src:read('*a')
-                src:close()
-                if body and #body > 0 then
-                    local out = io.open(dst, 'wb')
-                    if out then
-                        out:write(body)
-                        out:close()
-                        print(("[%s] migrated %s from autobind"):format(shortName:upper(), name))
-                    end
-                end
-            end
-        end
-    end
+    configM.copyMissing{
+        from = wd .. '\\config\\autobind\\',
+        to = wd .. '\\config\\driving\\',
+        files = {'gearbox.json', 'speedo.json'},
+        onCopy = function(name)
+            print(("[%s] migrated %s from autobind"):format(shortName:upper(), name))
+        end,
+    }
 end
 
 -- register() must see the defaults: cjc snapshots them for reset on first load
@@ -460,13 +404,7 @@ local cfg = configM.open('driving')
         -- clear ONLY the binds the file will restore. Wiping all of them means
         -- any bind added in a later version, one the saved file has never heard
         -- of, loads with no keys at all.
-        clear = function(t, raw)
-            for name, bind in pairs(t) do
-                if type(bind) == 'table' and raw:find('"' .. name .. '"', 1, true) then
-                    bind.Keys, bind.Types = {}, {}
-                end
-            end
-        end
+        clear = keybindsM.clearSaved,
     })
 
 -- must run after open() has created config/driving/ and before load(), or the
@@ -578,8 +516,7 @@ local fontPaths = {
     getWorkingDirectory() .. '\\resource\\fonts\\SamsungSans-Medium.ttf',
     getFolderPath(0x14) .. '\\trebucbd.ttf', -- CSIDL_FONTS, autobind's fallback
 }
-local fontDefaultPath, fontBakedFactor
-local fontRebuildDisabled = false
+local fontDefaultPath
 
 -- Forward declaration: commitUIScale below rebuilds the window sizes, and it is
 -- defined before the registry is created. Without this it would resolve
@@ -596,38 +533,23 @@ local windows
     callback via the uiScaleDirty flag - calling it from a lua_thread crashes
     the game.
 ]]
-local function rebuildFontAtlas()
-    if not fontDefaultPath then return end
-    if fontRebuildDisabled then
-        if fontBakedFactor then
-            imgui.GetIO().FontGlobalScale = scaleM.get() / fontBakedFactor
-        end
-        return
-    end
-    local ok, err = pcall(function()
-        imgui.InvalidateFontsTexture()
-        local fonts = imgui.GetIO().Fonts
-        fonts:Clear()
+local fontAtlas = fontAtlasM.new{
+    imgui = imgui,
+    scale = scaleM,
+    label = shortName:upper(),
+    ready = function() return fontDefaultPath ~= nil end,
+    build = function(fonts)
         fontData.x2large.size[0] = scaleM.font(fontData.x2large.base)
         fontData.x2large.ptr =
             fonts:AddFontFromFileTTF(fontDefaultPath, fontData.x2large.size[0])
         fontData.speedo.size[0] = speedoFontPx()
         fontData.speedo.ptr =
             fonts:AddFontFromFileTTF(fontDefaultPath, fontData.speedo.size[0])
-        imgui.CreateFontsTexture()
-    end)
-    if ok then
-        fontBakedFactor = scaleM.get()
-        imgui.GetIO().FontGlobalScale = 1.0 -- baked at the exact factor: crisp
-    else
-        -- Soft fallback rather than a dead gauge: scale the existing bake.
-        fontRebuildDisabled = true
-        if fontBakedFactor then
-            imgui.GetIO().FontGlobalScale = scaleM.get() / fontBakedFactor
-        end
-        print(("[%s] font atlas rebuild failed, fell back to FontGlobalScale: %s")
-            :format(shortName:upper(), tostring(err)))
-    end
+    end,
+}
+
+local function rebuildFontAtlas()
+    return fontAtlas:rebuild()
 end
 
 -- Set from the settings slider; consumed by the OnFrame callback.
@@ -664,15 +586,13 @@ imgui.OnInitialize(function()
     scaleM.recompute(Settings.uiScale[0])
     local okDpi, d = pcall(function() return imgui.GetDpiScale() end)
     scaleM.setDpi(okDpi and d or 1.0)
-    fontBakedFactor = scaleM.get()
+    fontAtlas:seed()
     -- Explicit, not inherited: mimgui's own init sets FontGlobalScale to the
     -- DPI scale under scaling modes 1 and 2 (lib/mimgui/init.lua:103). Leaving
     -- that in place is what made the double-apply possible in the first place.
     imgui.GetIO().FontGlobalScale = 1.0
 
-    for _, path in ipairs(fontPaths) do
-        if doesFileExist(path) then fontDefaultPath = path break end
-    end
+    fontDefaultPath = fontAtlasM.firstExisting(fontPaths)
     if not fontDefaultPath then
         print(("[%s] no usable font found; the speedometer will not draw"):format(shortName:upper()))
         return
@@ -721,6 +641,7 @@ windows:add('Speedometer', {
     dragging = new.bool(true),
     titlebarHeight = new.int(-1),
     overlay = new.bool(true),
+    role = windowM.ROLE_OVERLAY,
     allowCursor = new.bool(false),
     sizer = function(size) size.x, size.y = speedoM.windowSize() end,
     style = function(p)
@@ -747,7 +668,6 @@ windows:add('Speedometer', {
 -- the alternative was one thirteen-row Speedometer tab mixing the readout, the
 -- geometry and six colour pickers, and that is the crowding this pass removes.
 local SETTINGS_DESIGN = {w = 720, h = 540}
-local settingsBody = imgui.ImVec2(0, 0)
 
 -- ---------------------------------------------------------------------------
 -- The status card
@@ -855,17 +775,9 @@ local KEYBIND_ROWS = {
      desc = 'Shows or hides the gauge. Defaults to ALT + H.'},
 }
 
---- Height for a tab body: measured, never guessed. GetContentRegionAvail is
---- already past the title and tab bar inside a tab item, so the only thing to
---- reserve is one button row plus the padding under it.
-local function bodySize()
-    local avail = imgui.GetContentRegionAvail()
-    local st = imgui.GetStyle()
-    local footer = imgui.GetFrameHeightWithSpacing() + st.ItemSpacing.y + st.WindowPadding.y
-    settingsBody.x = 0
-    settingsBody.y = math.max(avail.y - footer, scaleM.i(120))
-    return settingsBody
-end
+--- Height for a tab body: measured, never guessed. See akacross.style, which
+--- owns the rule now - this was one of ten identical copies of it.
+local bodySize = styleM.tabBodySize
 
 windows:add('Driving Settings', {
     open = Windows.states.Settings,
@@ -878,6 +790,7 @@ windows:add('Driving Settings', {
     dragging = new.bool(true),
     titlebarHeight = new.int(30),
     overlay = new.bool(false),
+    role = windowM.ROLE_WINDOW,
     allowCursor = new.bool(true),
     sizer = function(size)
         size.x = scaleM.i(SETTINGS_DESIGN.w)
@@ -932,7 +845,7 @@ windows:add('Driving Settings', {
         imgui.Separator()
         if imgui.Button("Save") then
             cfg:save()
-            formattedAddChatMessage("Settings saved.", clr_REALGREEN)
+            notification.Notification(scriptName, "Settings saved.", "success", 5.0)
         end
         imgui.SameLine()
         if imgui.Button("Reset to defaults") then
@@ -945,7 +858,7 @@ windows:add('Driving Settings', {
             settingsM.resync()
             uiScaleDirty = true
             windows:buildSizes()
-            formattedAddChatMessage("Settings reset to defaults.", clr_YELLOW)
+            notification.Notification(scriptName, "Settings reset to defaults.", "warn", 6.0)
         end
         imgui.SameLine()
         if imgui.Button("Close") then Windows.states.Settings[0] = false end
@@ -981,12 +894,16 @@ function(player)
     -- that decision every frame, so the pointer never appears no matter what
     -- any window asks for - which is exactly what happened on the first launch.
     mousePos.x, mousePos.y = getCursorPos()
+    notification.RenderNotifications()
     windows:render()
+    notification.RenderModalNotifications()
 end)
 
 cursorM.setup{guards = {spawned = false}}
 cursorM.attach(mainFrame)
 windows:attachCursor(cursorM, scriptName)
+windows:attachLayers(scriptName)
+notification.AttachCursor(cursorM, scriptName)
 
 -- ---------------------------------------------------------------------------
 -- Keybinds
@@ -1007,14 +924,8 @@ local keyFunctions = {
     end,
 }
 
--- Longest chord first, so Alt+G cannot be shadowed by a bare-G bind.
-local bindOrder = {}
-for name in pairs(Keybinds) do bindOrder[#bindOrder + 1] = name end
-table.sort(bindOrder, function(a, b) return #Keybinds[a].Keys > #Keybinds[b].Keys end)
-
-local BIND_DEBOUNCE = 0.1
-local lastFired = {}
-
+-- The shared poller sorts current chord lengths on every pass, so a rebind to
+-- Alt+G cannot be shadowed by a bare-G action.
 --[[
     Key capture for the Keybinds tab.
 
@@ -1027,7 +938,7 @@ local lastFired = {}
     on the press that bound it.
 ]]
 function onWindowMessage(msg, wparam, lparam)
-    -- Escape closes the top menu instead of opening the game's pause screen.
+    -- Escape closes the focused menu instead of opening the game's pause screen.
     if windowM.escapeKey(msg, wparam, lparam) then return end
 
     -- WM_KEYDOWN / WM_SYSKEYDOWN only: KEYUP would bind on release, and CHAR
@@ -1039,42 +950,22 @@ function onWindowMessage(msg, wparam, lparam)
         if not checkChatDialogScoreboardConsolePause(true, true, false, true, false) then
             return
         end
-        if keybindsM.isCapturing() and keybindsM.captureKey(wparam) then
+        if keybindsM.captureMessage(msg, wparam) then
             consumeWindowMessage(true, false)
         end
     end
 end
 
-local function pollKeybinds()
-    -- A rebind in progress must not also fire the bind being rebound - and with
-    -- a gearbox that means not shifting through the box while picking a key.
-    if keybindsM.isCapturing() then return end
-    if not owns('gearbox.control') then return end
-
-    -- All five guards: typing in chat, a dialog, the scoreboard, the SAMPFUNCS
-    -- console and the pause menu all mean the keypress belongs to something
-    -- else. Without this, writing a message containing Z or X shifts gears.
-    -- Same predicate autobind's keybind loop used.
-    if not checkChatDialogScoreboardConsolePause(true, true, true, true, true) then
-        return
-    end
-    local now = os.clock()
-    for _, name in ipairs(bindOrder) do
-        local bind = Keybinds[name]
-        if bind.Toggle[0] and #bind.Keys > 0 and #bind.Types > 0 and keycheck(bind) then
-            if not lastFired[name] or (now - lastFired[name]) >= BIND_DEBOUNCE then
-                local fn = keyFunctions[name]
-                if fn then
-                    local ok, err = pcall(fn)
-                    if not ok then
-                        print(("[%s] bind %s error: %s"):format(shortName:upper(), name, tostring(err)))
-                    end
-                end
-                lastFired[name] = now
-            end
-        end
-    end
-end
+local pollKeybinds = keybindsM.poller(Keybinds, keyFunctions, {
+    allow = function()
+        return not keybindsM.isCapturing()
+            and owns('gearbox.control')
+            and checkChatDialogScoreboardConsolePause(true, true, true, true, true)
+    end,
+    report = function(name, err)
+        print(("[%s] bind %s error: %s"):format(shortName:upper(), name, tostring(err)))
+    end,
+})
 
 -- ---------------------------------------------------------------------------
 -- Main

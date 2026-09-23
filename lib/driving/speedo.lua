@@ -23,9 +23,9 @@
     `Speedo` config table lives in driving.lua and is read at call time.
 ]]
 
-local M = { _VERSION = '0.2.0' }
+local M = { _VERSION = '0.2.1' }
 
-local imgui = require('mimgui')
+local imgui = require('akacross.mimgui')
 local gearboxM = require('driving.gearbox') -- leaf (ffi + game.keys): safe to top-require
 local scaleM = require('akacross.scale')  -- leaf (mimgui only): same
 
