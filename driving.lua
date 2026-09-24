@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.6")
+script_version("0.1.7")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
@@ -661,13 +661,13 @@ windows:add('Speedometer', {
 -- auto-resizing column this panel was ~700px tall and would run off a smaller
 -- screen with the footer buttons unreachable.
 --
--- The height is the TALLEST tab's, measured rather than guessed: Transmission
--- runs eleven rows under two headings and at 520 its last slider sat under the
--- fold behind a scrollbar. Nothing scrolls at 540. The shorter tabs carry dead
--- space below their last row, which is what a fixed-size tabbed window costs;
--- the alternative was one thirteen-row Speedometer tab mixing the readout, the
--- geometry and six colour pickers, and that is the crowding this pass removes.
-local SETTINGS_DESIGN = {w = 720, h = 540}
+-- The height is the TALLEST tab's, measured rather than guessed (moondev,
+-- 1.00x). It was 540 for Transmission's eleven rows under two headings; with
+-- Rev Needle split into its own tab, Keybinds' five binds are the tallest, and
+-- 512 leaves ~20px between their last line and the footer, the same room the
+-- other menus in the family get. The shorter tabs still carry dead space below
+-- their last row, which is what a fixed-size tabbed window costs.
+local SETTINGS_DESIGN = {w = 720, h = 512}
 
 -- ---------------------------------------------------------------------------
 -- The status card
@@ -804,6 +804,14 @@ windows:add('Driving Settings', {
             if imgui.BeginTabItem("Transmission") then
                 if imgui.BeginChild("##drvGbxBody", bodySize(), false) then
                     settingsM.renderTransmission()
+                end
+                imgui.EndChild()
+                imgui.EndTabItem()
+            end
+            -- Next to Transmission: the needle is shaped from the gearbox's revs.
+            if imgui.BeginTabItem("Rev Needle") then
+                if imgui.BeginChild("##drvRevBody", bodySize(), false) then
+                    settingsM.renderRevNeedle()
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()

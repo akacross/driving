@@ -12,7 +12,7 @@
     driving modules; the entry owns them.
 ]]
 
-local M = { _VERSION = '0.2.1' }
+local M = { _VERSION = '0.2.2' }
 
 local imgui = require('akacross.mimgui')
 local scaleM = require('akacross.scale')
@@ -65,7 +65,7 @@ local function seed()
     ensureBuffers()
 end
 
---- Transmission + the rev-needle shaping that feeds the gauge.
+--- The manual gearbox. The rev-needle shaping it feeds is renderRevNeedle.
 function M.renderTransmission()
     seed()
     style.section("Manual Transmission")
@@ -112,6 +112,15 @@ function M.renderTransmission()
     imgui.SliderFloat("##GearboxOverRevLimit", Gearbox.OverRevLimit, 1.0, 1.5, "%.2fx")
     style.endLabelled()
     imgui_funcs.CustomTooltip("How far past the limiter a downshift may land before it is refused. 1.00 blocks anything over the redline.")
+end
+
+--[[
+    How the gauge's needle is shaped from the gearbox's revs. Its own tab: on
+    the Transmission tab these four sliders made it the tallest in the menu,
+    and every other tab carried the dead space.
+]]
+function M.renderRevNeedle()
+    seed()
     style.section("Rev Needle")
     style.labelled("Idle")
     imgui.SliderFloat("##GearboxIdle", Gearbox.IdleRpm, 0.0, 0.5, "%.2f")
