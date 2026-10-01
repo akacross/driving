@@ -1,6 +1,6 @@
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.7")
+script_version("0.1.8")
 script_authors("akacross")
 script_url("https://akacross.net/")
 
@@ -49,6 +49,7 @@ local DEPENDENCIES = {
     {name = 'akacross.window',   var = 'windowM'},
     {name = 'akacross.cursor',   var = 'cursorM'},
     {name = 'akacross.notifications', var = 'notification'},
+    {name = 'akacross.log', var = 'logM'},
     {name = 'akacross.keybinds', var = 'keybindsM'},  -- the rebind editor, shared with fastmap
     {name = 'akacross.font_atlas', var = 'fontAtlasM'},
     {name = 'akacross.claims',   var = 'claimsM', required = false},
@@ -76,7 +77,7 @@ local LIB_URL = 'https://gitlab.com/akacross/driving/-/raw/main/lib/'
 local OWN_FILES = {
     'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua', 'akacross/carbJsonConfig.lua',
     'akacross/cursor.lua', 'akacross/deps.lua', 'akacross/hash.lua', 'akacross/functions.lua',
-    'akacross/notifications.lua',
+    'akacross/notifications.lua', 'akacross/log.lua',
     'akacross/font_atlas.lua', 'akacross/hotkeys.lua', 'akacross/imgui_funcs.lua', 'akacross/interface.lua',
     'akacross/keybinds.lua', 'akacross/scale.lua', 'akacross/style.lua', 'akacross/ui.lua', 'akacross/window.lua',
     'akacross/overlay_client.lua', 'akacross/overlay_host.lua',
@@ -212,6 +213,11 @@ local claimsM  = modules.claimsM
 local gearboxM = modules.gearboxM
 local speedoM  = modules.speedoM
 local settingsM = modules.settingsM
+
+-- The script's logger (akacross.log): errors and warnings to moonloader.log,
+-- info and above to logs\akacross.log as well, shared with the other mods.
+local logM = modules.logM
+local log = logM.setup{name = scriptName}
 
 local new = imgui.new
 
@@ -388,7 +394,7 @@ local function migrateFromAutobind()
         to = wd .. '\\config\\driving\\',
         files = {'gearbox.json', 'speedo.json'},
         onCopy = function(name)
-            print(("[%s] migrated %s from autobind"):format(shortName:upper(), name))
+            log.info("migrated %s from autobind", name)
         end,
     }
 end
@@ -437,8 +443,7 @@ cfg:load()
 if keybindsM.noneBound(Keybinds) then
     restoreDefaultKeybinds()
     cfg:save('keybinds')   -- so the repair survives even a crash-unload
-    print(("[%s] every keybind was empty (first-build config); restored the defaults")
-        :format(shortName:upper()))
+    log.warn("every keybind was empty (first-build config); restored the defaults")
 end
 
 -- The settings window is never restored open. It is in windows.json only
@@ -462,7 +467,7 @@ if claimsM then
     claimsM.claim('gearbox.control', 'speedo.render')
     local taken = claimsM.deferring('gearbox.control')
     if taken then
-        print(("[%s] %s owns gearbox.control; standing down"):format(shortName:upper(), taken))
+        log.info("%s owns gearbox.control; standing down", taken)
     end
 end
 
@@ -594,7 +599,7 @@ imgui.OnInitialize(function()
 
     fontDefaultPath = fontAtlasM.firstExisting(fontPaths)
     if not fontDefaultPath then
-        print(("[%s] no usable font found; the speedometer will not draw"):format(shortName:upper()))
+        log.warn("no usable font found; the speedometer will not draw")
         return
     end
     fontData.x2large.size[0] = scaleM.font(fontData.x2large.base)
@@ -638,7 +643,10 @@ windows:add('Speedometer', {
     pos = Windows.positions.Speedometer,
     pivot = Speedo.Pivot,
     borderSize = Speedo.BorderSize,
-    dragging = new.bool(true),
+    -- Movable only while the settings menu is open - fastmap's minimap gate,
+    -- so a stray click while driving cannot shove the gauge across the screen.
+    -- Closing the menu ends any drag in progress.
+    dragging = function() return Windows.states.Settings[0] end,
     titlebarHeight = new.int(-1),
     overlay = new.bool(true),
     role = windowM.ROLE_OVERLAY,
@@ -971,7 +979,7 @@ local pollKeybinds = keybindsM.poller(Keybinds, keyFunctions, {
             and checkChatDialogScoreboardConsolePause(true, true, true, true, true)
     end,
     report = function(name, err)
-        print(("[%s] bind %s error: %s"):format(shortName:upper(), name, tostring(err)))
+        log.error("bind %s error: %s", name, tostring(err))
     end,
 })
 
@@ -988,7 +996,10 @@ function main()
     -- gearbox/speedo were deleted from it. sampRegisterChatCommand does not
     -- arbitrate - a second registration silently shadows the first - so these
     -- may only be claimed once no other script is registering them.
-    sampRegisterChatCommand("driving", function()
+    sampRegisterChatCommand("driving", function(params)
+        -- `/driving log [level|area]`: what driving shows in chat (akacross.log)
+        local logArgs = params and params:match("^%s*[Ll][Oo][Gg]%f[%A]%s*(.-)%s*$")
+        if logArgs then log.reply(logArgs, "/driving log") return end
         Windows.states.Settings[0] = not Windows.states.Settings[0]
     end)
     sampRegisterChatCommand("manual", function()
@@ -1003,7 +1014,7 @@ function main()
         formattedAddChatMessage(("Speedometer: {%06x}%s"):format(
             Speedo.Enable[0] and clr_REALGREEN or clr_RED, Speedo.Enable[0] and "on" or "off"))
     end)
-    print(("[%s] ready - /driving, /manual, /speedo"):format(shortName:upper()))
+    log.info("ready - /driving, /driving log, /manual, /speedo")
 
     while true do
         wait(0)
