@@ -23,7 +23,7 @@
     `Speedo` config table lives in driving.lua and is read at call time.
 ]]
 
-local M = { _VERSION = '0.2.1' }
+local M = { _VERSION = '0.3.0' }  -- 0.3.0: renderSpeedo(sample) draws the sample reading (placing the gauge on foot)
 
 local imgui = require('akacross.mimgui')
 local gearboxM = require('driving.gearbox') -- leaf (ffi + game.keys): safe to top-require
@@ -306,8 +306,25 @@ local function shouldRender()
     return true
 end
 
-local function renderSpeedo()
+--[[
+    The sample reading: what the gauge shows while it is being placed (the
+    settings window open or the layout edited) with nobody at the wheel - a
+    car in third at a steady cruise, so every part of the face has something
+    on it. `manual` follows the gearbox switch, so the MANUAL/AUTO badge still
+    tells the truth and its click still reads right.
+]]
+local sampleState = {
+    inVehicle = true, gear = 3, rpm = 0.55, driving = true, speedRaw = 17.5,
+    shiftUpCue = false, overRev = false, clutch = false, manual = false,
+}
+
+--- `sample`: draw the sample reading instead of the gearbox's (see above).
+local function renderSpeedo(sample)
     local st = gearboxM.getState()
+    if sample then
+        sampleState.manual = Gearbox.Enable[0] and true or false
+        st = sampleState
+    end
     local drawList = imgui.GetWindowDrawList()
     local pos, size = imgui.GetWindowPos(), imgui.GetWindowSize()
     -- The gauge's own face, baked at the GAUGE factor. Falls back to the UI

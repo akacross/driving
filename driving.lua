@@ -1,8 +1,13 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.8")
+script_version("0.1.9")
 script_authors("akacross")
-script_url("https://akacross.net/")
+script_url("https://gitlab.com/akacross/driving")
+
+-- Profiler first (akacross.perf): it has to see every wait() and event handler
+-- this script registers. Inert until /perf turns it on for every mod at once.
+do local ok, perf = pcall(require, 'akacross.perf'); if ok then perf.setup{env = getfenv(1)} end end
 
 --[[
     driving - manual transmission + speedometer, extracted from autobind.
@@ -24,6 +29,9 @@ local thisScriptRef = thisScript()
 local scriptName    = thisScriptRef.name
 local scriptVersion = thisScriptRef.version
 local shortName     = "drv"
+local MOD_ID        = 'driving'
+local REPO_URL      = 'https://gitlab.com/akacross/driving'
+local RELEASE_REF   = 'v' .. scriptVersion
 
 -- Exit gate. Set true in onScriptTerminate so the OnFrame draw callback stops
 -- before the D3D teardown. docs/CRASH_ANALYSIS.md step 0 (the #7/#8/#9 family):
@@ -47,12 +55,19 @@ local DEPENDENCIES = {
     {name = 'akacross.scale',    var = 'scaleM'},
     {name = 'akacross.config',   var = 'configM'},
     {name = 'akacross.window',   var = 'windowM'},
+    {name = 'akacross.app',      var = 'appM'},
+    {name = 'akacross.updater',       var = 'updaterM'},   -- the release flow (UI-free)
+    {name = 'akacross.update_ui',     var = 'updateUiM'},   -- its banner, section and window
+    {name = 'akacross.style',    var = 'styleM'},
+    {name = 'akacross.ui',       var = 'uiM'},
+    {name = 'akacross.imgui_funcs', var = 'imguiF'},
     {name = 'akacross.cursor',   var = 'cursorM'},
     {name = 'akacross.notifications', var = 'notification'},
     {name = 'akacross.log', var = 'logM'},
-    {name = 'akacross.keybinds', var = 'keybindsM'},  -- the rebind editor, shared with fastmap
+    {name = 'akacross.commands', var = 'cmdM'},   -- chat commands, handed back on terminate
+    {name = 'akacross.hotkeys',  var = 'hotkeysM'},   -- the bind set (editor: akacross.keybinds)
     {name = 'akacross.font_atlas', var = 'fontAtlasM'},
-    {name = 'akacross.claims',   var = 'claimsM', required = false},
+    {name = 'akacross.claims',   var = 'claimsM'},
     {name = 'driving.gearbox',   var = 'gearboxM'},
     {name = 'driving.speedo',    var = 'speedoM'},
     {name = 'driving.settings',  var = 'settingsM'},
@@ -73,7 +88,6 @@ local DEPENDENCIES = {
     `akacross.style`, `akacross.interface` and `akacross.ui` are here but not
     in DEPENDENCIES because driving.settings requires them directly.
 ]]
-local LIB_URL = 'https://gitlab.com/akacross/driving/-/raw/main/lib/'
 local OWN_FILES = {
     'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua', 'akacross/carbJsonConfig.lua',
     'akacross/cursor.lua', 'akacross/deps.lua', 'akacross/hash.lua', 'akacross/functions.lua',
@@ -84,37 +98,28 @@ local OWN_FILES = {
     'akacross/overlay_queue.lua', 'akacross/overlay_painter.lua',
     'akacross/overlay_windows.lua',
     'driving/gearbox.lua', 'driving/settings.lua', 'driving/speedo.lua',
+    'akacross/draw.lua', 'akacross/draw_imgui.lua', 'akacross/fonts.lua', 'akacross/overlay_toasts.lua',
+    'akacross/render.lua',
+    'akacross/app.lua',
+    'akacross/update_ui.lua', 'akacross/updater.lua',
+    'akacross/commands.lua',
+    'akacross/perf.lua', 'akacross/perf_host.lua',   -- /perf, every mod at once
 }
 
---[[
-    SELF-HEAL, and why it runs before a single require().
+-- ---------------------------------------------------------------------------
+-- Bootstrap (BOOT-2/3): the same bytes in every mod - only the identity locals
+-- (MOD_ID, REPO_URL, RELEASE_REF), DEPENDENCIES and OWN_FILES above it differ.
+-- lib/akacross/test/entry_check.lua fails any entry whose copy has drifted.
+-- ---------------------------------------------------------------------------
 
-    An install missing part of lib/ used to be terminal: deps.load() named the
-    modules it could not find and the mod refused to start, with no way back
-    except unpacking the archive again. That is exactly what a partial
-    extraction produces - drop in the entry, miss lib/akacross, and every shared
-    module is gone.
+-- Pinned to THIS release's tag, never a branch. A repair restores the bytes the
+-- installed version shipped; fetching a missing file from main would install
+-- newer code nobody asked for, which is an update - and updates are offered,
+-- never pushed.
+local LIB_URL = REPO_URL .. '/-/raw/' .. RELEASE_REF .. '/lib/'
 
-    So: check the files first, fetch what is absent, reload once.
-
-    This runs BEFORE require() of anything, because the point is to repair the
-    very files require() is about to look for, and it uses nothing but
-    MoonLoader natives - reaching for akacross.deps here would make the healer
-    depend on a file it exists to restore.
-
-    Reload rather than continue: the entry builds its config tables, windows and
-    keybinds at load time, so there is no seam to resume from once files arrive.
-
-    LOOP GUARD: a reload after a download that fixed nothing would cycle
-    forever. The marker records what was attempted; if the same files are still
-    missing next pass, the mod reports and stays down.
-]]
--- BOOTSTRAP: fetch the healer itself, if the healer is what is missing.
--- deps.selfHeal repairs lib/, and it lives in lib/akacross/deps.lua, so it is
--- the one file it cannot restore - and it is exactly the file a partial
--- extraction drops. This native-only stage then reloads. It is the only
--- part that cannot be shared, because it is what makes the shared thing
--- loadable. See lib/akacross/deps.lua.
+-- Stage zero: fetch deps.lua itself when it is the file that is missing or too
+-- old to run deps.prepare. Natives only - it repairs the thing it would import.
 local function bootstrapDeps()
     if type(lua_thread) ~= 'table' or type(downloadUrlToFile) ~= 'function' then
         return false
@@ -123,12 +128,11 @@ local function bootstrapDeps()
     local probe = io.open(path, 'rb')
     local text = probe and probe:read('*a') or ''
     if probe then probe:close() end
-    -- Present AND able to run the shared entry startup (deps 0.8.0 `prepare`). An
-    -- older copy is replaced at most once per script version: the marker stops
-    -- a branch still serving the old file from being refetched every launch.
     if text:find('function deps.prepare', 1, true) then return false end
     if #text > 0 then
-        local markerDir = getWorkingDirectory() .. '\\config\\driving'
+        -- an old copy is replaced at most once per version: a tag still
+        -- serving it must not be refetched every launch
+        local markerDir = getWorkingDirectory() .. '\\config\\' .. MOD_ID
         local mf = io.open(markerDir .. '\\.depsboot', 'rb')
         local seen = mf and mf:read('*a')
         if mf then mf:close() end
@@ -144,11 +148,9 @@ local function bootstrapDeps()
     local staging = path .. '.new'
     os.remove(staging)
     downloadUrlToFile(LIB_URL .. 'akacross/deps.lua', staging, function(_, status)
-        -- Reload rather than continue: everything below this point has already
-        -- decided what deps is.
         if status == 6 then
             lua_thread.create(function()
-                wait(750)   -- settle: status 6 fires before the handle closes
+                wait(750)   -- status 6 fires before the handle closes
                 if not loadfile(staging) then os.remove(staging) return end
                 os.remove(path)
                 if not os.rename(staging, path) then
@@ -171,27 +173,26 @@ if bootstrapDeps() then
     return
 end
 
---[[
-    Everything after the stage-zero fetch is shared by deps.prepare. Only the
-    release data remains here: dependencies, URLs, paths, version and reload.
-]]
+-- Everything after stage zero is deps.prepare: sync against this release's
+-- manifest (fetched once when absent), self-heal missing files, then load
+-- DEPENDENCIES in order. `repairing` means a download is under way and the
+-- script reloads when it lands, so this instance parks.
 local okDeps, deps = pcall(require, 'akacross.deps')
 if not (okDeps and type(deps) == 'table' and deps.prepare) then
-    print('[DRIVING] cannot start - lib/akacross/deps.lua is unavailable')
+    print('[' .. shortName:upper() .. '] cannot start - lib/akacross/deps.lua is unavailable')
     return
 end
 local modules, depReport, repairing = deps.prepare{
     label        = shortName:upper(),
-    mod          = 'driving',
+    mod          = MOD_ID,
     version      = scriptVersion,
-    manifestUrls = {
-        'https://gitlab.com/akacross/driving/-/raw/main/lib/driving/manifest.lua',
-        'https://gitlab.com/akacross/driving/-/raw/v' .. scriptVersion .. '/lib/driving/manifest.lua',
+    manifestUrls = {   -- this version's manifest only; deps rejects any other version
+        LIB_URL .. MOD_ID .. '/manifest.lua',
     },
     files        = OWN_FILES,
     baseUrl      = LIB_URL,
-    markerDir    = getWorkingDirectory() .. '\\config\\driving',
-    reinstallUrl = 'https://gitlab.com/akacross/driving/-/releases',
+    markerDir    = getWorkingDirectory() .. '\\config\\' .. MOD_ID,
+    reinstallUrl = REPO_URL .. '/-/releases',
     reload       = function() thisScriptRef:reload() end,
     dependencies = DEPENDENCIES,
 }
@@ -199,15 +200,23 @@ if repairing then
     function main() wait(-1) end
     return
 end
+-- deps.load has already printed what is missing and installed a main() that
+-- repeats it in chat; a module cannot abort the chunk that required it.
 if not depReport.ok then return end
 
 local imgui    = modules.imgui
 local scaleM   = modules.scaleM
 local configM  = modules.configM
 local windowM  = modules.windowM
+local appM     = modules.appM
+local updaterM   = modules.updaterM
+local updateUiM  = modules.updateUiM
+local styleM   = modules.styleM
+local uiM      = modules.uiM
+local imguiF   = modules.imguiF
 local cursorM  = modules.cursorM
 local notification = modules.notification
-local keybindsM = modules.keybindsM
+local hotkeysM = modules.hotkeysM
 local fontAtlasM = modules.fontAtlasM
 local claimsM  = modules.claimsM
 local gearboxM = modules.gearboxM
@@ -217,6 +226,7 @@ local settingsM = modules.settingsM
 -- The script's logger (akacross.log): errors and warnings to moonloader.log,
 -- info and above to logs\akacross.log as well, shared with the other mods.
 local logM = modules.logM
+local cmdM = modules.cmdM
 local log = logM.setup{name = scriptName}
 
 local new = imgui.new
@@ -250,15 +260,11 @@ local new = imgui.new
     autobind's accent is a USER SETTING - the shared module owns the role split,
     not the hue.
 
-    TITLEBAR_FILL is the second half. window 0.3.0's default onTitleBar lets the
-    bar fill default to the active accent, which renders as a solid cyan strip;
-    autofps's bar is the dark panel colour with the accent kept for the things
-    that are actually live. styleM.titleBar takes `color` for exactly this, so
-    the bar below is still the shared one taking an argument.
+    The title bar is the dark panel colour (#1A2029, akacross.app's default)
+    with the accent kept for the things that are actually live.
 ]]
 local ACCENT = {0x3A / 255, 0xCF / 255, 0xDE / 255}          -- autofps cyan #3ACFDE
 local ACCENT_DIM = {0x1C / 255, 0x6E / 255, 0x78 / 255}      -- the resting fill, #1C6E78
-local TITLEBAR_FILL = imgui.ImVec4(0x1A / 255, 0x20 / 255, 0x29 / 255, 1.0)  -- #1A2029
 
 -- akacross.functions does setfenv(1, extra_funcs), so everything that LOOKS
 -- like a global definition in that file (keycheck, PressTypes, getZoneName,
@@ -321,6 +327,9 @@ Speedo = {
     ShowRpmScale = new.bool(true),
     ShowShiftLight = new.bool(true),
     OnlyWhenDriving = new.bool(true),
+    -- Redraw at the monitor's refresh rate instead of a fixed 60 Hz (the
+    -- Speedometer window's refresh). Off by default, as fastmap's is.
+    MatchRefresh = new.bool(false),
     ShowBackground = new.bool(true),
     BackgroundColor = imgui.ImVec4(0.03, 0.04, 0.06, 0.82),
     ShowBorder = new.bool(false),
@@ -368,13 +377,35 @@ Keybinds = {
     Speedometer = {Toggle = new.bool(true), Keys = {VK_MENU, VK_H}, Types = {'KeyDown', 'KeyPressed'}}
 }
 
--- Captured here, before any config machinery has touched the table: the clear
--- hook empties these lists before cjc snapshots them, so cjc's own "default" for
--- a bind is no keys at all. See akacross.keybinds for the full explanation.
-local KEYBIND_DEFAULTS = keybindsM.captureDefaults(Keybinds)
-local function restoreDefaultKeybinds()
-    keybindsM.restoreDefaults(Keybinds, KEYBIND_DEFAULTS)
-end
+--[[
+    The rebindable keys. `trigger` is the Type the chord's LAST key gets, and it
+    is the whole hold-vs-tap decision:
+
+      KeyPressed  fires once per press - a shift is one gear per press, and a
+                  repeat would run the box to top gear while you held it.
+      KeyDown     re-fires every frame the key is held, which is what makes the
+                  clutch a hold control rather than a toggle (gearbox.holdClutch
+                  reads it as "still held this frame").
+
+    So the clutch row is not a typo, and rebinding it keeps the hold behaviour
+    because the trigger travels with the ROW, not with the old key.
+]]
+local KEYBIND_ROWS = {
+    {key = 'GearUp', label = 'Shift Up', trigger = 'KeyPressed',
+     desc = 'One gear up per press. Defaults to Z.'},
+    {key = 'GearDown', label = 'Shift Down', trigger = 'KeyPressed',
+     desc = 'One gear down per press. Defaults to X.'},
+    {key = 'Clutch', label = 'Clutch (hold)', trigger = 'KeyDown',
+     desc = 'Held, not tapped - the drive cuts for as long as it is down. Defaults to LCTRL.'},
+    {key = 'ManualGearbox', label = 'Toggle Manual', trigger = 'KeyPressed',
+     desc = 'Switches the manual transmission on and off. Defaults to ALT + G.'},
+    {key = 'Speedometer', label = 'Toggle Speedometer', trigger = 'KeyPressed',
+     desc = 'Shows or hides the gauge. Defaults to ALT + H.'},
+}
+
+-- The bind set (akacross.hotkeys): made before the config loads, so it holds
+-- the shipped chords; `menu` adds the bindable Menu key (unbound).
+local bindSet = hotkeysM.set{binds = Keybinds, rows = KEYBIND_ROWS, menu = Windows.states.Settings, log = log}
 
 -- ---------------------------------------------------------------------------
 -- Config migration: autobind -> driving
@@ -400,51 +431,61 @@ local function migrateFromAutobind()
 end
 
 -- register() must see the defaults: cjc snapshots them for reset on first load
+-- The release (akacross.updater): the offer-only update flow every mod shares -
+-- the check, the offer, /driving update, the update window, the "updated from X"
+-- notice. Its state is config/driving/update.json; the UI half is akacross.update_ui.
+-- The in-game changelog (META-4), newest first: /driving version and the
+-- "updated to" notice read it. Player-facing lines only.
+local CHANGELOG = {
+    ["0.1.9"] = {
+        "A missing or damaged file is repaired from this version's own copy, never a newer one.",
+        "The menu and notifications use the akacross font from the first frame, not only after the first Apply.",
+        "Settings save themselves two seconds after you stop changing them, and when the game closes.",
+        "A Menu key you can bind to open this window (unbound by default).",
+        "Updates are offered, never installed on their own: Interface tab > Updates shows what an update would download, and /driving update installs it. Checking at startup is off by default.",
+        "Menus and on-screen panels redraw only when something changes or you use them, which leaves more frames for the game; /perf shows what every akacross mod costs per frame.",
+        "A key you have just bound no longer fires on the same press that bound it.",
+        "Closing the game no longer releases graphics objects into a device that is shutting down (a crash on exit).",
+        "The speedometer moves and resizes only while you edit the layout (Interface tab > Edit layout for this mod, Edit all mods for every mod at once, or /layout): drag to move, scroll over it to resize, Escape or Done to finish. Opening the settings window no longer makes it movable. While editing it shows even on foot.",
+        "Speedometer > Match Refresh Rate (off by default): the needle redraws at your monitor's refresh rate instead of 60 times a second, smoother on a faster screen.",
+        "While the settings window is open or you edit the layout, the speedometer shows even switched off or on foot, with a sample reading, so you can place it.",
+        "/driving version shows this list.",
+    },
+}
+
+local release = updaterM.release{
+    changeLog = CHANGELOG,
+    label = 'Driving', mod = MOD_ID, repo = REPO_URL, version = scriptVersion,
+    scriptPath = thisScriptRef.path, command = '/driving', log = log,
+    say = function(t) formattedAddChatMessage(t) end,
+    toast = function(text, kind) notification.Notification(scriptName, text, kind or 'info', 8.0) end,
+    reload = function() thisScriptRef:reload() end,
+}
+
 local cfg = configM.open('driving')
-    :register('gearbox', Gearbox)
-    :register('speedo', Speedo)
-    :register('settings', Settings)
-    :register('windows', Windows)
+    :register('gearbox', Gearbox, {schema = {version = 1}})
+    :register('speedo', Speedo, {schema = {version = 1}})
+    :register('settings', Settings, {schema = {version = 1, ranges = {uiScale = {0.5, 2.0}}}})
+    :register('windows', Windows, {schema = {version = 1}})
     :register('keybinds', Keybinds, {
+        schema = {version = 1},
         -- Lists must replace, not merge, or a rebound key accumulates - but
         -- clear ONLY the binds the file will restore. Wiping all of them means
         -- any bind added in a later version, one the saved file has never heard
         -- of, loads with no keys at all.
-        clear = keybindsM.clearSaved,
+        clear = hotkeysM.clearSaved,
     })
 
 -- must run after open() has created config/driving/ and before load(), or the
 -- copied file would not be there for cjc to read
 migrateFromAutobind()
+release:register(cfg)   -- config/driving/update.json
 cfg:load()
+cfg:autosave{quiet = 2000}
 
---[[
-    Repair for a keybinds.json written by the first build of this mod, where
-    EVERY bind loads with no keys and the shift keys are simply dead.
-
-    How that file happened: the original clear hook wiped Keys/Types for every
-    bind unconditionally, and akacross.config called it whether or not the file
-    existed. On a first run there was no keybinds.json - nothing migrated it,
-    the driving binds were never lifted out of autobind's - so the wipe ran
-    against the freshly built defaults and cjc then CREATED the file from that
-    emptied table. Every launch after that reloaded the empty file, so the
-    damage was self-sustaining and there was no keybinds UI to undo it with.
-
-    Both halves of the cause are fixed (the hook only clears binds the file
-    actually names, and only fires when there is a file), but a fix on the write
-    side does nothing for a file that is already empty. Hence this.
-
-    "ALL of them empty" is the discriminator. One empty bind is a user who hit
-    Clear in the Keybinds tab and must stay cleared; all five empty is not
-    something anyone does by hand, and even if they did they get one restore and
-    can clear them again. Dead shift keys with no way to notice why is the worse
-    failure by a distance.
-]]
-if keybindsM.noneBound(Keybinds) then
-    restoreDefaultKeybinds()
-    cfg:save('keybinds')   -- so the repair survives even a crash-unload
-    log.warn("every keybind was empty (first-build config); restored the defaults")
-end
+-- A file in which every bind is empty (the first build's clear hook wrote one)
+-- gets the shipped chords back; see akacross.hotkeys.
+bindSet:repair(cfg, 'keybinds')
 
 -- The settings window is never restored open. It is in windows.json only
 -- because the whole states table is persisted together (the speedometer's
@@ -457,19 +498,10 @@ Windows.states.Settings[0] = false
 -- ---------------------------------------------------------------------------
 -- Declared before anything is driven, so autobind's copy stands down on its
 -- next check rather than fighting us for a frame.
-local function owns(what)
-    if not claimsM then return true end
-    return claimsM.owns(what)
-end
-
-if claimsM then
-    claimsM.setup{script = scriptName, supersedes = {'autobind'}}
-    claimsM.claim('gearbox.control', 'speedo.render')
-    local taken = claimsM.deferring('gearbox.control')
-    if taken then
-        log.info("%s owns gearbox.control; standing down", taken)
-    end
-end
+-- The claim set (akacross.claims): supersedes autobind's copy, refreshed by
+-- the main loop, handed back on unload. Logs who it stands down for.
+local claimSet = claimsM.join{script = scriptName, supersedes = {'autobind'},
+    claims = {'gearbox.control', 'speedo.render'}, log = log}
 
 -- ---------------------------------------------------------------------------
 -- Window
@@ -512,141 +544,60 @@ local function speedoFontPx()
     return math.min(SPEEDO_GLYPH_PX * gaugeFactor(), 120.0)
 end
 
-fontData = {
-    x2large = {base = 18.0, size = new.float(scaleM.font(18.0)), ptr = nil},
-    speedo  = {base = SPEEDO_GLYPH_PX, size = new.float(SPEEDO_GLYPH_PX), ptr = nil},
-}
-
-local fontPaths = {
-    getWorkingDirectory() .. '\\resource\\fonts\\SamsungSans-Medium.ttf',
-    getFolderPath(0x14) .. '\\trebucbd.ttf', -- CSIDL_FONTS, autobind's fallback
-}
-local fontDefaultPath
-
--- Forward declaration: commitUIScale below rebuilds the window sizes, and it is
--- defined before the registry is created. Without this it would resolve
--- `windows` as a global (nil) and silently skip the resize.
-local windows
-
 --[[
-    Re-bake the atlas at the current factor so text is crisp rather than a
-    stretched 1.0x bake. Mirrors autobind's rebuildFontAtlas, including the
-    ordering that matters: release the D3D texture BEFORE building the new one,
-    because re-creating without releasing crashed the DX9 backend.
-
-    MUST run on the render thread. It is only ever called from the OnFrame
-    callback via the uiScaleDirty flag - calling it from a lua_thread crashes
-    the game.
+    The UI half every mod shares (akacross.app): the menu face with icons is
+    Fonts[0], then x2large and the gauge face, re-baked together on every
+    scale commit. `fontData` stays the global lib/driving/speedo.lua reads.
 ]]
-local fontAtlas = fontAtlasM.new{
-    imgui = imgui,
-    scale = scaleM,
-    label = shortName:upper(),
-    ready = function() return fontDefaultPath ~= nil end,
-    build = function(fonts)
-        fontData.x2large.size[0] = scaleM.font(fontData.x2large.base)
-        fontData.x2large.ptr =
-            fonts:AddFontFromFileTTF(fontDefaultPath, fontData.x2large.size[0])
-        fontData.speedo.size[0] = speedoFontPx()
-        fontData.speedo.ptr =
-            fonts:AddFontFromFileTTF(fontDefaultPath, fontData.speedo.size[0])
-    end,
+local app = appM.new{
+    imgui = imgui, scale = scaleM, style = styleM, window = windowM, cursor = cursorM,
+    notification = notification, fontAtlas = fontAtlasM, icons = uiM, imguiF = imguiF,
+    name = scriptName, label = shortName:upper(), log = log,
+    alive = function() return not terminating end,
+    accent = ACCENT, accentDim = ACCENT_DIM, uiScale = Settings.uiScale,
+    screenRes = screenRes,
+    fonts = {faces = {
+        {name = 'menu', icons = true},
+        {name = 'x2large', size = 18.0},
+        {name = 'speedo', size = speedoFontPx},
+    }},
 }
+local windows = app.windows
+fontData = app.fonts
 
-local function rebuildFontAtlas()
-    return fontAtlas:rebuild()
-end
-
--- Set from the settings slider; consumed by the OnFrame callback.
-uiScaleDirty = false
-function commitUIScale()
-    scaleM.recompute(Settings.uiScale[0])
-    rebuildFontAtlas()
-    pcall(function() require('akacross.style').apply(ACCENT, ACCENT_DIM) end)
-    if windows then windows:buildSizes() end
-end
-
-imgui.OnInitialize(function()
-    imgui.GetIO().IniFilename = nil
-
-    --[[
-        Seed the scale, fold in the OS DPI, THEN record what the atlas is about
-        to bake at. The order is the whole point.
-
-        This used to record fontBakedFactor before setDpi and then set
-        FontGlobalScale = get()/baked = DPI, on the theory (autobind's, where it
-        holds) that the atlas was baked at the pre-DPI factor so DPI could be a
-        multiplier instead of a re-bake. It does not hold here: the bake happens
-        below through scaleM.font(), which reads the factor AFTER the DPI fold.
-        DPI therefore landed twice - in the baked pixel size and again in
-        FontGlobalScale - and every glyph came up DPI-times too large at boot.
-
-        Invisible at 100% display scaling, and it healed on the first Apply,
-        because rebuildFontAtlas gets it right: bake at the current factor,
-        FontGlobalScale = 1. Worse here than in fastmap, though - this mod's
-        Apply button only appears when the pending value DIFFERS, so there was
-        no way to trigger the correction without changing the scale and
-        changing it back.
-    ]]
-    scaleM.recompute(Settings.uiScale[0])
-    local okDpi, d = pcall(function() return imgui.GetDpiScale() end)
-    scaleM.setDpi(okDpi and d or 1.0)
-    fontAtlas:seed()
-    -- Explicit, not inherited: mimgui's own init sets FontGlobalScale to the
-    -- DPI scale under scaling modes 1 and 2 (lib/mimgui/init.lua:103). Leaving
-    -- that in place is what made the double-apply possible in the first place.
-    imgui.GetIO().FontGlobalScale = 1.0
-
-    fontDefaultPath = fontAtlasM.firstExisting(fontPaths)
-    if not fontDefaultPath then
-        log.warn("no usable font found; the speedometer will not draw")
-        return
-    end
-    fontData.x2large.size[0] = scaleM.font(fontData.x2large.base)
-    fontData.x2large.ptr =
-        imgui.GetIO().Fonts:AddFontFromFileTTF(fontDefaultPath, fontData.x2large.size[0])
-    fontData.speedo.size[0] = speedoFontPx()
-    fontData.speedo.ptr =
-        imgui.GetIO().Fonts:AddFontFromFileTTF(fontDefaultPath, fontData.speedo.size[0])
-
-    -- shared theme; every metric in it is scaled, so commitUIScale re-applies it
-    require('akacross.style').apply(ACCENT, ACCENT_DIM)
-end)
-
-local mousePos = imgui.ImVec2(0, 0)
 local noBackground = imgui.ImVec4(0, 0, 0, 0)
 
-windows = windowM.new{
-    screenRes = screenRes,
-    mousePos = mousePos,
-    -- The registry's own bar with one option changed - see TITLEBAR_FILL above.
-    -- Overlays (the speedometer) never reach this: they carry NoTitleBar of
-    -- their own and the registry skips the hook for them.
-    onTitleBar = function(name, title)
-        local e = windows and windows:get(name)
-        if not e then return end
-        local h = e.titlebarHeight and e.titlebarHeight[0]
-        require('akacross.style').titleBar{
-            title = title,
-            color = TITLEBAR_FILL,
-            -- the number the drag zone uses, so what you can see and what you
-            -- can grab stay one rectangle
-            scaledHeight = (h and h > 0) and h or nil,
-            onClose = function() e.open[0] = false end,
-        }
-    end,
-}
+--[[
+    Placing the gauge: while the settings window is open or the layout is
+    edited it shows even when it would not - switched off, or on foot with
+    "only when driving" - and on foot it draws the sample reading
+    (speedo.renderSpeedo(true)), so it can be put where it belongs. Not when
+    another copy owns it: that copy draws its own.
+]]
+local function placingSpeedo()
+    return Windows.states.Settings[0] or windowM.editing()
+end
 
 windows:add('Speedometer', {
+    -- The needle at 60 Hz, or at the monitor's rate with Match Refresh Rate
+    -- on (akacross.window displayHz: on a 144 Hz screen a 60 Hz needle steps
+    -- against the world); the overlay host holds the gauge in between.
+    refresh = function() return Speedo.MatchRefresh[0] and windowM.displayHz() or 60 end,
     open = Windows.states.Speedometer,
-    conditions = function() return owns('speedo.render') and speedoM.shouldRender() end,
+    conditions = function()
+        return claimSet:owns('speedo.render') and (speedoM.shouldRender() or placingSpeedo())
+    end,
     pos = Windows.positions.Speedometer,
     pivot = Speedo.Pivot,
     borderSize = Speedo.BorderSize,
-    -- Movable only while the settings menu is open - fastmap's minimap gate,
-    -- so a stray click while driving cannot shove the gauge across the screen.
-    -- Closing the menu ends any drag in progress.
-    dragging = function() return Windows.states.Settings[0] end,
+    -- Moved and resized only while the layout is edited (Interface tab: Edit
+    -- layout / Edit all mods, or /layout), so a stray click while driving
+    -- cannot shove the gauge across the screen. Shown while placing even on
+    -- foot or switched off (placingSpeedo above); the wheel sets the Speedo
+    -- scale - geometry at once, the gauge's face once the wheel rests.
+    movable = true, label = 'Speedometer',
+    resize = {get = function() return Speedo.Scale end, min = 0.5, max = 2.5,
+        onChange = function() windows:buildSizes() end, onCommit = function() app:requestScale() end},
     titlebarHeight = new.int(-1),
     overlay = new.bool(true),
     role = windowM.ROLE_OVERLAY,
@@ -659,7 +610,9 @@ windows:add('Speedometer', {
         p:varFloat(imgui.StyleVar.WindowRounding, Speedo.Rounding[0])
         p:varVec2(imgui.StyleVar.WindowPadding, Speedo.Padding)
     end,
-    draw = function() speedoM.renderSpeedo() end,
+    draw = function()
+        speedoM.renderSpeedo(placingSpeedo() and not gearboxM.getState().inVehicle)
+    end,
 })
 
 -- Settings. A real titled window, unlike the overlay: NoResize because the
@@ -729,7 +682,7 @@ end
 --- false.
 local function cardStatus()
     local st = gearboxM.getState()
-    local taken = claimsM and claimsM.deferring('gearbox.control') or nil
+    local taken = claimSet:deferring('gearbox.control')
     local key = taken or (not Gearbox.Enable[0] and 'off')
         or (not st.inVehicle and 'out') or (st.manual and 'on') or 'idle'
     if cardCache.statusFor ~= key then
@@ -757,31 +710,6 @@ local CARD = {
     onClick = function() gearboxM.setEnabled(not Gearbox.Enable[0]) end,
 }
 
---[[
-    The rebindable keys. `trigger` is the Type the chord's LAST key gets, and it
-    is the whole hold-vs-tap decision:
-
-      KeyPressed  fires once per press - a shift is one gear per press, and a
-                  repeat would run the box to top gear while you held it.
-      KeyDown     re-fires every frame the key is held, which is what makes the
-                  clutch a hold control rather than a toggle (gearbox.holdClutch
-                  reads it as "still held this frame").
-
-    So the clutch row is not a typo, and rebinding it keeps the hold behaviour
-    because the trigger travels with the ROW, not with the old key.
-]]
-local KEYBIND_ROWS = {
-    {key = 'GearUp', label = 'Shift Up', trigger = 'KeyPressed',
-     desc = 'One gear up per press. Defaults to Z.'},
-    {key = 'GearDown', label = 'Shift Down', trigger = 'KeyPressed',
-     desc = 'One gear down per press. Defaults to X.'},
-    {key = 'Clutch', label = 'Clutch (hold)', trigger = 'KeyDown',
-     desc = 'Held, not tapped - the drive cuts for as long as it is down. Defaults to LCTRL.'},
-    {key = 'ManualGearbox', label = 'Toggle Manual', trigger = 'KeyPressed',
-     desc = 'Switches the manual transmission on and off. Defaults to ALT + G.'},
-    {key = 'Speedometer', label = 'Toggle Speedometer', trigger = 'KeyPressed',
-     desc = 'Shows or hides the gauge. Defaults to ALT + H.'},
-}
 
 --- Height for a tab body: measured, never guessed. See akacross.style, which
 --- owns the rule now - this was one of ten identical copies of it.
@@ -807,6 +735,7 @@ windows:add('Driving Settings', {
     end,
     draw = function()
         styleM.card(CARD)
+        updateUiM.banner(release)
 
         if imgui.BeginTabBar("##drvTabs") then
             if imgui.BeginTabItem("Transmission") then
@@ -842,7 +771,7 @@ windows:add('Driving Settings', {
             end
             if imgui.BeginTabItem("Keybinds") then
                 if imgui.BeginChild("##drvBindBody", bodySize(), false) then
-                    keybindsM.render(Keybinds, KEYBIND_ROWS)
+                    bindSet:render()
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
@@ -850,6 +779,7 @@ windows:add('Driving Settings', {
             if imgui.BeginTabItem("Interface") then
                 if imgui.BeginChild("##drvUiBody", bodySize(), false) then
                     settingsM.renderInterface()
+                    updateUiM.section(release)
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
@@ -866,14 +796,9 @@ windows:add('Driving Settings', {
         imgui.SameLine()
         if imgui.Button("Reset to defaults") then
             cfg:reset()
-            -- cjc cannot reset the binds: the clear hook emptied them before it
-            -- captured its defaults, so its "default" is no keys at all. Reset
-            -- would therefore be a way to permanently unbind everything.
-            restoreDefaultKeybinds()
-            keybindsM.cancel()   -- an armed rebind now points at a stale chord
+            bindSet:reset()   -- cjc cannot reset binds; the set restores its own
             settingsM.resync()
-            uiScaleDirty = true
-            windows:buildSizes()
+            app:requestScale()
             notification.Notification(scriptName, "Settings reset to defaults.", "warn", 6.0)
         end
         imgui.SameLine()
@@ -884,42 +809,10 @@ windows:add('Driving Settings', {
 settingsM.setSizeCallback(function() windows:buildSizes() end)
 -- Flag only: the commit re-bakes the font atlas (D3D work) and must run on the
 -- render thread, so the OnFrame callback picks this up.
-settingsM.setScaleCallback(function() uiScaleDirty = true end)
+settingsM.setScaleCallback(function() app:requestScale() end)
 
-windows:buildSizes()
-scaleM.onRebuild(function() windows:buildSizes() end)
-
--- THREE arguments: imgui.OnFrame(cond, beforeFrame, draw).
---
--- The atlas rebuild MUST go in the before-frame hook, which runs on the render
--- thread BEFORE NewFrame. Doing it from the draw callback tears the font out
--- from under the frame ImGui is already building and faults inside
--- cimguidx9.dll (observed 2026-08-09: ACCESS_VIOLATION at cimguidx9.dll+0xD3D0
--- the moment the UI scale slider moved).
-local mainFrame = imgui.OnFrame(function() return not terminating end,
-function()
-    if uiScaleDirty then
-        uiScaleDirty = false
-        commitUIScale()
-    end
-end,
-function(player)
-    -- Do NOT touch player.HideCursor / .LockPlayer here. attach() below hands
-    -- both fields to akacross.cursor, which rewrites them every update from the
-    -- live consumer set. Setting HideCursor in the render callback overwrites
-    -- that decision every frame, so the pointer never appears no matter what
-    -- any window asks for - which is exactly what happened on the first launch.
-    mousePos.x, mousePos.y = getCursorPos()
-    notification.RenderNotifications()
-    windows:render()
-    notification.RenderModalNotifications()
-end)
-
-cursorM.setup{guards = {spawned = false}}
-cursorM.attach(mainFrame)
-windows:attachCursor(cursorM, scriptName)
-windows:attachLayers(scriptName)
-notification.AttachCursor(cursorM, scriptName)
+updateUiM.attach(release, app)
+app:start()
 
 -- ---------------------------------------------------------------------------
 -- Keybinds
@@ -954,74 +847,62 @@ local keyFunctions = {
     on the press that bound it.
 ]]
 function onWindowMessage(msg, wparam, lparam)
+    -- An armed rebind takes the key first (Escape included: it cancels the
+    -- rebind rather than closing the menu).
+    if bindSet:message(msg, wparam) then return end
     -- Escape closes the focused menu instead of opening the game's pause screen.
     if windowM.escapeKey(msg, wparam, lparam) then return end
-
-    -- WM_KEYDOWN / WM_SYSKEYDOWN only: KEYUP would bind on release, and CHAR
-    -- gives a character rather than a key.
-    if msg == 256 or msg == 260 then
-        -- Never steal keys destined for chat or a dialog, even mid-rebind: the
-        -- capture consumes the message, so arming a rebind and then typing
-        -- would swallow the user's text.
-        if not checkChatDialogScoreboardConsolePause(true, true, false, true, false) then
-            return
-        end
-        if keybindsM.captureMessage(msg, wparam) then
-            consumeWindowMessage(true, false)
-        end
-    end
 end
 
-local pollKeybinds = keybindsM.poller(Keybinds, keyFunctions, {
-    allow = function()
-        return not keybindsM.isCapturing()
-            and owns('gearbox.control')
-            and checkChatDialogScoreboardConsolePause(true, true, true, true, true)
-    end,
-    report = function(name, err)
-        log.error("bind %s error: %s", name, tostring(err))
-    end,
-})
+-- The gearbox binds act only while this script owns the gearbox.
+local function bindsAllowed() return claimSet:owns('gearbox.control') end
 
 -- ---------------------------------------------------------------------------
 -- Main
 -- ---------------------------------------------------------------------------
 function main()
     if not isSampLoaded() then return end
+    -- the SA-MP API is SAMPFUNCS' (and it needs CLEO for its opcodes)
+    if not isSampfuncsLoaded() then log.error('SAMPFUNCS (with CLEO) is required - not starting') return end
     while not isSampAvailable() do wait(100) end
+    release:start()   -- the post-update notice, then the startup check when turned on
 
-    if claimsM then claimsM.refresh() end
 
     -- /manual and /speedo are ours now: autobind stopped registering them when
     -- gearbox/speedo were deleted from it. sampRegisterChatCommand does not
     -- arbitrate - a second registration silently shadows the first - so these
     -- may only be claimed once no other script is registering them.
-    sampRegisterChatCommand("driving", function(params)
+    cmdM.register("driving", function(params)
         -- `/driving log [level|area]`: what driving shows in chat (akacross.log)
-        local logArgs = params and params:match("^%s*[Ll][Oo][Gg]%f[%A]%s*(.-)%s*$")
-        if logArgs then log.reply(logArgs, "/driving log") return end
+        local logArgs = params:match('^%s*[Ll][Oo][Gg]%f[%A]%s*(.-)%s*$')
+        if logArgs then log.reply(logArgs, '/driving log') return end
+        if release:command(params) then return end   -- /driving update
         Windows.states.Settings[0] = not Windows.states.Settings[0]
     end)
-    sampRegisterChatCommand("manual", function()
+    cmdM.register("manual", function()
         -- setEnabled, not a raw flag flip: disabling has to hand the driven
         -- vehicle its own handling block back.
         local enabled = gearboxM.setEnabled(not Gearbox.Enable[0])
         formattedAddChatMessage(("Manual transmission: {%06x}%s"):format(
             enabled and clr_REALGREEN or clr_RED, enabled and "on" or "off"))
     end)
-    sampRegisterChatCommand("speedo", function()
+    cmdM.register("speedo", function()
         Speedo.Enable[0] = not Speedo.Enable[0]
         formattedAddChatMessage(("Speedometer: {%06x}%s"):format(
             Speedo.Enable[0] and clr_REALGREEN or clr_RED, Speedo.Enable[0] and "on" or "off"))
     end)
     log.info("ready - /driving, /driving log, /manual, /speedo")
+    -- a config file the schema had to reset was backed up first; say where
+    for _, note in ipairs(cfg:notes()) do formattedAddChatMessage(note, clr_YELLOW) end
 
     while true do
         wait(0)
-        pollKeybinds()
+        claimSet:tick()   -- claims refresh every 2 s
+        cfg:poll(getGameTimer())
+        bindSet:poll(keyFunctions, bindsAllowed)
         -- enforce() is what actually holds the selected gear; without the claim
         -- two scripts would fight over the same handling pointer.
-        if owns('gearbox.control') then
+        if claimSet:owns('gearbox.control') then
             gearboxM.enforce()
         end
     end
@@ -1038,11 +919,12 @@ function onScriptTerminate(scr, quitGame)
         -- Close the exit gate first: everything below can yield or fault,
         -- and the renderer must not still be drawing while it does.
         terminating = true
+        pcall(cmdM.release, quitGame)   -- our chat commands; none while the game quits
         pcall(function() gearboxM.shutdown() end)
-        pcall(function() cfg:save() end)
-        if claimsM then pcall(claimsM.shutdown) end
+        pcall(function() cfg:flush() end)   -- file I/O, safe on quit too
+        claimSet:shutdown()
     end
 end
 
 -- A superseding or superseded script appearing/leaving changes who owns what.
-function onScriptLoad() if claimsM then claimsM.refresh() end end
+function onScriptLoad() claimSet:loaded() end   -- another script came up: look now

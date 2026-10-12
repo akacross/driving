@@ -12,7 +12,7 @@
     driving modules; the entry owns them.
 ]]
 
-local M = { _VERSION = '0.2.2' }
+local M = { _VERSION = '0.2.3' }  -- 0.2.3: Speedometer > Match Refresh Rate
 
 local imgui = require('akacross.mimgui')
 local scaleM = require('akacross.scale')
@@ -156,6 +156,10 @@ function M.renderSpeedo()
     imgui.SameLine()
     checkbox("Shift Lights", "SpeedoShiftLight", Speedo.ShowShiftLight,
         "Light the upshift arrow as the revs approach the shift point.")
+    imgui.SameLine()
+    checkbox("Match Refresh Rate", "SpeedoMatchRefresh", Speedo.MatchRefresh,
+        "Redraw the gauge at your monitor's refresh rate instead of 60 times a second.\n"
+        .. "Smoother needle on a 120 or 144 Hz screen, for a little frame time.\nNo difference on a 60 Hz screen.")
     imgui.ComboStr("##SpeedoUnits", Speedo.Units, "KM/H\0MPH\0\0")
     imgui_funcs.CustomTooltip("Units on the readout.")
     style.labelled("Speed scale")
