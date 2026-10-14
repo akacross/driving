@@ -51,12 +51,13 @@
     behind these addresses.
 ]]
 
-local M = { _VERSION = '0.4.0' }
+local M = { _VERSION = '0.4.1' }  -- 0.4.1: the reverse-gear key release goes through akacross.pad
 
 local ffi = require('ffi')
 local bit = require('bit')
 local mem = require('memory')
 local gkeys = require('game.keys')
+local pad = require('akacross.pad')
 
 -- ---------------------------------------------------------------------------
 -- Game structures
@@ -547,9 +548,9 @@ local function enforce()
         -- become reverse thrust, and in R the throttle must not push forward.
         if Gearbox.RealisticReverse[0] and vel < 0.01 then
             if gear >= GEAR_NEUTRAL then
-                setGameKeyState(gkeys.vehicle.BRAKE, 0)
+                pad.setKeyState(gkeys.vehicle.BRAKE, 0)
             else
-                setGameKeyState(gkeys.vehicle.ACCELERATE, 0)
+                pad.setKeyState(gkeys.vehicle.ACCELERATE, 0)
             end
         end
 

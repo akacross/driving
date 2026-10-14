@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.9")
+script_version("0.1.10")
 script_authors("akacross")
 script_url("https://gitlab.com/akacross/driving")
 
@@ -50,6 +50,7 @@ local DEPENDENCIES = {
     {name = 'bit',               var = 'bit'},
     {name = 'akacross.mimgui',            var = 'imgui'},
     {name = 'game.keys',         var = 'gkeys'},
+    {name = 'akacross.pad',       var = 'pad'},
     {name = 'akacross.colors',   var = 'colors'},     -- clr_* globals (this one IS a load side effect)
     {name = 'akacross.functions',var = 'extra_funcs'},-- keycheck etc, via install_globals below
     {name = 'akacross.scale',    var = 'scaleM'},
@@ -89,11 +90,11 @@ local DEPENDENCIES = {
     in DEPENDENCIES because driving.settings requires them directly.
 ]]
 local OWN_FILES = {
-    'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua', 'akacross/carbJsonConfig.lua',
+    'akacross/claims.lua', 'akacross/colors.lua', 'akacross/config.lua', 'akacross/carbJsonConfig.lua', 'akacross/pad.lua',
     'akacross/cursor.lua', 'akacross/deps.lua', 'akacross/hash.lua', 'akacross/functions.lua',
     'akacross/notifications.lua', 'akacross/log.lua',
     'akacross/font_atlas.lua', 'akacross/hotkeys.lua', 'akacross/imgui_funcs.lua', 'akacross/interface.lua',
-    'akacross/keybinds.lua', 'akacross/scale.lua', 'akacross/style.lua', 'akacross/ui.lua', 'akacross/window.lua',
+    'akacross/keybinds.lua', 'akacross/scale.lua', 'akacross/style.lua', 'akacross/ui.lua', 'akacross/window.lua', 'akacross/omp_browser.lua',
     'akacross/overlay_client.lua', 'akacross/overlay_host.lua',
     'akacross/overlay_queue.lua', 'akacross/overlay_painter.lua',
     'akacross/overlay_windows.lua',
@@ -437,6 +438,9 @@ end
 -- The in-game changelog (META-4), newest first: /driving version and the
 -- "updated to" notice read it. Player-facing lines only.
 local CHANGELOG = {
+    ["0.1.10"] = {
+        "Hidden while open.mp's in-game server browser (F9) is open, so nothing draws over it; it comes back when the browser closes.",
+    },
     ["0.1.9"] = {
         "A missing or damaged file is repaired from this version's own copy, never a newer one.",
         "The menu and notifications use the akacross font from the first frame, not only after the first Apply.",
