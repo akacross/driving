@@ -1,57 +1,34 @@
 --[[
     driving.gearbox - manual (sequential) transmission for the player's
     vehicle, plus the drivetrain telemetry driving.speedo renders.
-    Loaded with require() into the same Lua state as the main script.
 
-    WHY THIS IS NOT JUST "WRITE m_nCurrentGear"
-    GTA's gearbox is fully automatic and cTransmission::CalculateDriveAcceleration
-    (0x6D05E0) re-derives the gear from the current velocity on EVERY physics
-    step: it loops `currentGear++` / `currentGear--` until the speed sits inside
-    that gear's [ChangeDownVelocity, ChangeUpVelocity] band, and only then
-    computes drive force. A gear written from Lua is therefore undone inside the
-    same call and changes nothing. The only way to hold a gear is to change the
-    band the game tests against.
-
-    HOW IT WORKS
-      1. tHandlingData is shared by every vehicle of a model, so the player's
-         0xE0-byte handling block is cloned into a persistent ffi buffer and
-         CVehicle::m_pHandlingData is repointed at the copy. Every edit below is
-         then private to the vehicle being driven - traffic is untouched.
-      2. Each tick the clone's gear table is reset to the pristine values and the
-         selected gear alone gets ChangeUpVelocity = +INF / ChangeDownVelocity =
-         -INF, so the auto-shift loop can no longer walk out of it.
-      3. gear.MaxVelocity is deliberately left ALONE. The tail of
-         CalculateDriveAcceleration already fades drive acceleration to zero once
-         the speed passes it - that is a per-gear rev limiter the game ships
-         with. Holding first at 120 km/h therefore bounces off the limiter
-         instead of pulling, exactly like a real box, with no extra work here.
+    Writing m_nCurrentGear does nothing: cTransmission::CalculateDriveAcceleration
+    (0x6D05E0) re-derives the gear from velocity on every physics step, walking
+    it until the speed sits in [ChangeDownVelocity, ChangeUpVelocity]. So:
+      1. tHandlingData is shared per model: the player's 0xE0-byte block is
+         cloned into a persistent ffi buffer and CVehicle::m_pHandlingData is
+         repointed at it, so edits stay private to the driven vehicle.
+      2. Each tick the clone's gear table is reset and the selected gear alone
+         gets ChangeUpVelocity = +INF / ChangeDownVelocity = -INF.
+      3. gear.MaxVelocity is left alone: the game already fades drive to zero
+         past it, a per-gear rev limiter.
       4. Neutral / clutch / the post-shift torque cut zero the clone's
-         m_EngineAcceleration: drive goes away while braking
-         (m_fBrakeDeceleration, a different field) keeps working.
-      5. Realistic reverse: at a standstill GTA turns the brake key into negative
-         gas, which would reverse the car while first is engaged. With a forward
-         gear selected the brake key is suppressed below 0.01 velocity - where
-         CAutomobile::ProcessControlInputs returns brakePedal = 0 anyway, so
-         nothing is lost - and R has to be selected to back up.
+         m_EngineAcceleration; braking (m_fBrakeDeceleration) keeps working.
+      5. Realistic reverse: with a forward gear the brake key is suppressed below
+         0.01 velocity (where ProcessControlInputs gives brakePedal = 0 anyway),
+         so R must be selected to back up.
+    Engine audio follows: CAEVehicleAudioEntity::ProcessVehicle reads
+    m_nCurrentGear and the ratios through m_pHandlingData.
 
-    Engine audio follows for free: CAEVehicleAudioEntity::ProcessVehicle reads
-    the gear from m_nCurrentGear and the ratios through m_pHandlingData, so it
-    sees the held gear and revs with it.
+    The `Gearbox` config table is the entry's global, read at call time.
 
-    De-globalized: everything is module-local and exported on M. The `Gearbox`
-    config table lives in driving.lua and is read at call time (the entry
-    owns the global, as autobind did before the split).
-
-    SAFETY: the game stores our buffer's address in its own struct, so the
-    original pointer MUST go back before this Lua state dies, or the vehicle is
-    left dereferencing freed memory. The entry's onScriptTerminate calls
-    M.shutdown() for exactly that reason (the entry calls it from onScriptTerminate), and
-    restore() also runs on every vehicle change and on disable. All memory
-    access is gated on MOONDEV - the headless dev runtime has no game process
-    behind these addresses.
+    SAFETY: the game stores our buffer's address, so the original pointer must
+    go back before this Lua state dies: the entry's onScriptTerminate calls
+    M.shutdown(), and restore() runs on every vehicle change and on disable.
+    All memory access is gated on MOONDEV (no game process headless).
 ]]
 
-local M = { _VERSION = '0.4.1' }  -- 0.4.1: the reverse-gear key release goes through akacross.pad
+local M = { _VERSION = '0.4.2' }
 
 local ffi = require('ffi')
 local bit = require('bit')
@@ -104,49 +81,37 @@ local MODELFLAG_HELI    = 25
 local MODELFLAG_PLANE   = 26
 local MODELFLAG_BOAT    = 27
 
--- SPEED UNITS. Three of them are in play and mixing them up is the whole
--- reason the readout has to be this explicit:
---   * per-frame units - what the gear table (MaxVelocity / ChangeUpVelocity)
---     is expressed in, because SA's physics step is 1/50 s.
---   * m/s - what the GET_CAR_SPEED native returns:
---     `veh.m_vecMoveSpeed.Magnitude() * 50` (VehicleCommands.cpp GetCarSpeed).
---   * the number on the gauge - m/s times a display factor.
--- Speed is taken from the native rather than read out of m_vecMoveSpeed
--- directly: it is the same source every working SA speedometer uses, so the
--- figures match what players already have on screen, and it keeps this module
--- down to the struct offsets that the gearbox genuinely needs.
--- vehicleFlags bit 29, counting the bitfield from bIsLawEnforcer at bit 0.
--- "sounds like vehicle is changing gear" - but CAutomobile::ProcessControl
--- reads it PHYSICALLY too, see the patch notes below.
+-- Speed units: the gear table (MaxVelocity / ChangeUpVelocity) is in per-frame
+-- units (physics step 1/50 s); GET_CAR_SPEED returns m/s
+-- (`m_vecMoveSpeed.Magnitude() * 50`, VehicleCommands.cpp); the gauge shows m/s
+-- times a display factor. Speed comes from the native, like every SA
+-- speedometer, so the figures match.
+-- vehicleFlags bit 29 (bIsLawEnforcer = bit 0): bAudioChangingGear, which
+-- CAutomobile::ProcessControl also reads physically (see the patches below).
 local FLAG_AUDIO_CHANGING_GEAR = 0x20000000
 
--- CODE PATCHES. Both were verified by disassembling this exact build
--- (1.0 US HOODLUM, md5 ab3bcfde711302c96140e65fbfebadf5); addresses agree with
--- gta-reversed. Both MUST be reverted by shutdown().
+-- CODE PATCHES, verified by disassembling this build (1.0 US HOODLUM, md5
+-- ab3bcfde711302c96140e65fbfebadf5; agrees with gta-reversed). shutdown() must
+-- revert both.
 --
 -- 1. CAutomobile::ProcessControl (0x6B1880) gates the gear-change body nod on
 --    the audio flag:
 --        6b24c2  mov  al, [esi+0x42B]
 --        6b24c8  test al, 0x20          <- bAudioChangingGear
 --        6b24d0  je   0x6b2693          <- skip the whole block
---    Clearing the flag from Lua does NOT work: the audio entity re-raises it
---    every frame, and our tick cannot be guaranteed to land between that and
---    the next physics read. Patching the test's immediate to 0 makes the
---    branch always skip, which is immune to frame ordering. (0x42B/0x20 is
---    corroborated by 0x6B210D `and byte [esi+0x42B], 0xDE`, the skipPhysics
---    path clearing bAudioChangingGear + bVehicleColProcessed together.)
+--    The audio entity re-raises the flag every frame, so clearing it from Lua
+--    races physics; patching the test's immediate to 0 always skips. (0x42B/0x20
+--    is corroborated by 0x6B210D `and byte [esi+0x42B], 0xDE`.)
 local NOD_TEST_IMM = 0x6B24C9
 local NOD_ORIGINAL = 0x20
 local NOD_BLOCKED  = 0x00
 --
--- 2. CAEVehicleAudioEntity::JustFinishedAccelerationLoop (0x4F5E50) is the
---    "has the acceleration sound looped, should I change gear" test. It has
---    exactly ONE caller, 0x4FC633, inside the player-vehicle engine path, and
---    that caller answers by stepping m_AuGear and raising the flag. Held on the
---    limiter, m_AuGear is immediately clamped back down by
---    `m_AuGear = clamp(min(RealGear, m_AuGear), 1, NumGears-1)`, so it fires
---    again, and again - the phantom shifting. Stubbing it to `return false`
---    stops the futile retry. __thiscall with no stack args, so a plain `ret`.
+-- 2. CAEVehicleAudioEntity::JustFinishedAccelerationLoop (0x4F5E50), the "has
+--    the acceleration sound looped, change gear?" test. Its only caller,
+--    0x4FC633, steps m_AuGear and raises the flag; on the limiter m_AuGear is
+--    clamped straight back (`clamp(min(RealGear, m_AuGear), 1, NumGears-1)`), so
+--    it retries forever: phantom shifting. Stubbed to `return false`
+--    (__thiscall, no stack args: a plain `ret`).
 local ACLOOP_FUNC  = 0x4F5E50
 local ACLOOP_ORIG  = { 0x33, 0xC0, 0x66 }        -- xor eax,eax ; (mov ax,...)
 local ACLOOP_BLOCK = { 0x31, 0xC0, 0xC3 }        -- xor eax,eax ; ret
@@ -166,9 +131,8 @@ local GEAR_REVERSE, GEAR_NEUTRAL = -1, 0
 -- ---------------------------------------------------------------------------
 -- Module state
 -- ---------------------------------------------------------------------------
--- The clone buffer is allocated ONCE and never released: the game holds its
--- address, and LuaJIT's collector never moves an allocation, so a single
--- long-lived buffer removes any chance of the vehicle outliving it.
+-- The clone buffer is allocated once and never released: the game holds its
+-- address (LuaJIT never moves an allocation).
 local cloneBuffer   = ffi.new("uint8_t[?]", HANDLING_SIZE)
 local clonePtr      = tonumber(ffi.cast("uintptr_t", cloneBuffer))
 local cloneTrans    = ffi.cast("ab_cTransmission*", ffi.cast("uint8_t*", cloneBuffer) + HANDLING_TRANS)
@@ -242,16 +206,13 @@ local function playerDrivenVehicle()
     return car
 end
 
---- Vehicle speed in the per-frame unit the gear table uses, always positive.
---- Direction is not carried here - nothing downstream needs a signed speed,
---- and the game already publishes the direction as gear 0 (reverse).
+--- Vehicle speed in gear-table units, unsigned (the game publishes direction
+--- as gear 0, reverse).
 local function speedInGearUnits(car)
     return getCarSpeed(car) / UNITS_PER_MS
 end
 
---- True for anything whose gearbox a driver would plausibly row: cars, bikes
---- and quads. Helis/planes/boats keep the stock automatic - their "gears" are
---- an audio abstraction, not something you shift.
+--- Cars, bikes and quads. Helis/planes/boats keep the stock automatic.
 local function handlingIsShiftable(handlingPtr)
     local flags = ffi.cast("uint32_t*", handlingPtr + HANDLING_MODELFLG)[0]
     local function bit_at(n) return bit.band(bit.rshift(flags, n), 1) == 1 end
@@ -271,16 +232,13 @@ end
 --- Give the vehicle its own handling block back. Safe to call at any time,
 --- including when nothing is patched.
 local function restore()
-    -- doesVehicleExist FIRST: the vehicle can be gone by the time we notice we
-    -- are no longer in it (blown up, streamed out, /veh removed), and touching
-    -- a freed CVehicle to undo the patch would be a worse bug than the one this
-    -- is preventing. If it is gone, so is the struct holding our pointer.
+    -- doesVehicleExist first: the vehicle can be gone (blown up, streamed out),
+    -- and with it the struct holding our pointer.
     if patchedVehPtr and originalHandling and memoryUsable()
         and patchedVehHandle and doesVehicleExist(patchedVehHandle)
     then
-        -- Only put it back if the game is still looking at OUR buffer: a model
-        -- change (CVehicle::SetModelIndex reassigns m_pHandlingData) means the
-        -- game already moved on and this write would clobber its choice.
+        -- only if the game still points at our buffer: SetModelIndex reassigns
+        -- m_pHandlingData, and this write would clobber it
         local slot = ffi.cast("uint32_t*", patchedVehPtr + VEH_HANDLING)
         if tonumber(slot[0]) == clonePtr then
             slot[0] = originalHandling
@@ -323,9 +281,8 @@ local function takeOver(car, vehPtr)
     return true
 end
 
---- The forward gear whose band contains `fwd`, so engaging manual at speed (or
---- climbing into a moving car) picks up where the automatic left off instead of
---- slamming into first.
+--- The forward gear whose band contains `fwd`, so engaging at speed picks up
+--- where the automatic left off.
 local function gearForSpeed(fwd)
     for i = 1, numGears do
         if fwd <= pristineGears[i].max then
@@ -353,14 +310,8 @@ local function applyGearTable(hwGear, cutDrive)
     cloneTrans.m_EngineAcceleration = cutDrive and 0.0 or pristineAccel
 end
 
---- Where the rev needle should sit for `fwd` in `hwGear`: the position of the
---- speed inside that gear's velocity band, which is exactly what the ratios
---- encode. Idle is the floor so the needle never bottoms out with the engine
---- running.
---- Redline speed of a gear, in per-frame units. A gear's MaxVelocity IS its
---- ratio expressed as a road speed - the speed at which that gear is wound out
---- - which is exactly what turning road speed into engine speed needs.
---- Reverse's is negative (it encodes a direction), so take it as a magnitude.
+--- Redline speed of a gear, in per-frame units: MaxVelocity is the ratio as a
+--- road speed. Reverse's is negative (a direction), so take the magnitude.
 local function gearTopSpeed(hwGear)
     local g = pristineGears[hwGear]
     if not g then
@@ -369,26 +320,14 @@ local function gearTopSpeed(hwGear)
     return hwGear == 0 and math.abs(g.max) or g.max
 end
 
---- Engine speed as a fraction of redline.
----
---- This is deliberately NOT a map of the gear's band [prev.max, this.max] onto
---- [idle, redline]. That was the first cut and it reads wrong on the road: a
---- driver who short-shifts sits BELOW prev.max for the whole lower half of the
---- gear, so the needle clamps flat at idle and then leaps once it crosses the
---- boundary. In-game frames showed exactly that - 148 mph in top read idle,
---- 170 mph read 5500.
----
---- Engine speed is road speed over the gear ratio, so the honest form is
---- `vel / gearTopSpeed`: continuous over the whole gear, 1.0 exactly at the
---- limiter, and half-speed in a gear reads half revs. Lugging a high gear now
---- reads low instead of pinned, which is the feedback that makes a manual box
---- legible in the first place.
+--- Engine speed as a fraction of redline: `vel / gearTopSpeed`, continuous over
+--- the gear and 1.0 at the limiter. Not a map of the band [prev.max, this.max]:
+--- short-shifting would clamp the needle at idle, then jump.
 local function revTargetFor(hwGear, vel, gasPedal, disengaged)
     local idle = Gearbox.IdleRpm[0]
     if disengaged then
-        -- Nothing driving the wheels, so the needle answers the throttle. It
-        -- stops short of the limiter on purpose: the shift lights are a
-        -- road-speed cue, and blipping in neutral must not set them off.
+        -- nothing driving the wheels: the needle answers the throttle, short of
+        -- the limiter so blipping in neutral can't set off the shift lights
         local ceiling = clamp(Gearbox.FreeRevCeiling[0], idle + 0.05, 0.99)
         return idle + (ceiling - idle) * clamp(math.abs(gasPedal), 0, 1)
     end
@@ -396,27 +335,18 @@ local function revTargetFor(hwGear, vel, gasPedal, disengaged)
     if top <= 1e-5 then
         return idle
     end
-    -- Allowed slightly past 1.0 so sitting on the limiter is visibly ON the
-    -- stop rather than merely near it; the gauge clamps for drawing.
+    -- slightly past 1.0 so the limiter reads on the stop; the gauge clamps
     return clamp(math.max(idle, vel / top), 0.0, 1.08)
 end
 
---- Suppress the game's phantom gear changes while the manual box is engaged.
+--- Suppresses phantom gear changes while the manual box is engaged.
 ---
---- The audio entity runs a SECOND, independent gearbox: m_AuGear, stepped by
---- its own acceleration sound loop rather than by m_nCurrentGear. Every time it
---- decides it shifted it raises vehicleFlags.bAudioChangingGear - and that flag
---- is not cosmetic. CAutomobile::ProcessControl consumes it physically and
---- answers with `ApplyTurnForce(min(turnMass, 2500) * -0.008 * up, -forward)`,
---- the body nod on a gear change, gated on gas > 0.4 / brake < 0.1 / rolling
---- forward. Hold a gear on the limiter and the audio box keeps trying to
---- upshift - `m_AuGear = clamp(min(RealGear, m_AuGear), 1, NumGears-1)` drags it
---- straight back down, so it retries forever - and the nod fires with it. That
---- is the bucking, and the shift sounds that come with it.
----
---- Clearing the flag from Lua is not enough (it gets re-raised after our tick,
---- before the next physics read), so both ends are patched instead. A patch is
---- in force for the whole frame, which makes it immune to where our tick lands.
+--- The audio entity runs a second gearbox, m_AuGear, stepped by its sound loop.
+--- Each shift it raises bAudioChangingGear, which ProcessControl answers with
+--- the body nod (`ApplyTurnForce(min(turnMass, 2500) * -0.008 * up, -forward)`,
+--- gated on gas > 0.4 / brake < 0.1 / rolling forward). On the limiter the audio
+--- box retries forever, so the car bucks. The flag is re-raised after our tick,
+--- so both ends are patched instead: a patch holds for the whole frame.
 local function setNodPatch(block)
     if not memoryUsable() or block == nodBlocked then return end
     mem.write(NOD_TEST_IMM, block and NOD_BLOCKED or NOD_ORIGINAL, 1, true)
@@ -432,19 +362,11 @@ local function setAcLoopPatch(block)
     acBlocked = block
 end
 
---- Decide both patches for this tick.
----
---- The nod is blocked by default and armed for the length of the shift, so a
---- real gear change still kicks the body the way the stock game does - the
---- window is the shift itself rather than one frame, because our tick is not
---- guaranteed to be the one physics reads.
----
---- The audio stub is narrower: it only goes on once the revs have been pinned
---- for a moment. m_AuGear can ONLY climb through the call being stubbed, and
---- the frequency of the engine note is taken from m_AuGear, so blocking it
---- permanently would ratchet the note down to first-gear pitch and leave it
---- there. Gating on a dwell lets it climb normally through ordinary driving and
---- only silences the retry once the car is genuinely stuck against the limiter.
+--- Decides both patches for this tick. The nod is blocked by default and armed
+--- for the length of a shift, so a real change still kicks the body. The audio
+--- stub goes on only after the revs have been pinned a moment: m_AuGear only
+--- climbs through the stubbed call and sets the engine note's pitch, so a
+--- permanent stub would leave the note at first-gear pitch.
 local function updatePatches(now)
     local armed = Gearbox.ShiftKick[0] and (now - shiftAt) < math.max(Gearbox.ShiftCut[0], 0.08)
     setNodPatch(not armed)
@@ -463,18 +385,15 @@ local function updatePatches(now)
     end
 end
 
---- Undo both patches. Called whenever we are not driving the box, and by
---- shutdown() - leaving either in place would break the game's gear feel and
---- engine audio for the rest of the session.
+--- Undoes both patches: whenever we are not driving the box, and from shutdown().
 local function unpatchAll()
     setNodPatch(false)
     setAcLoopPatch(false)
     limiterSince = -1
 end
 
---- Runs every tick from features' functionsToRun. Always refreshes telemetry
---- (the speedometer works with the stock automatic box too); only takes the
---- gearbox over while Gearbox.Enable is set.
+--- Every tick from features' functionsToRun. Telemetry always (the speedometer
+--- works with the stock automatic); takes the gearbox over only with Gearbox.Enable.
 local function enforce()
     local car = playerDrivenVehicle()
     if not car then
@@ -483,8 +402,7 @@ local function enforce()
         state.inVehicle, state.manual = false, false
         state.rpm = state.rpm * 0.85
         state.speedRaw, state.speedKmh, state.velUnits = 0.0, 0.0, 0.0
-        -- Clear the cues too, or the gauge keeps a lit shift arrow from the
-        -- last shift for as long as the player is out of the car.
+        -- clear the cues too, or a lit shift arrow stays while on foot
         state.driving, state.shiftUpCue, state.overRev = false, false, false
         return
     end
@@ -497,8 +415,8 @@ local function enforce()
         return
     end
 
-    -- Vehicle changed, or the game reassigned the handling block under us
-    -- (model change / respawn): drop the old patch before touching the new one.
+    -- vehicle changed, or the game reassigned the handling block (model change /
+    -- respawn): drop the old patch first
     if patchedVehPtr and patchedVehPtr ~= vehPtr then
         restore()
     end
@@ -536,16 +454,15 @@ local function enforce()
 
         applyGearTable(hwGear, disengaged)
         ffi.cast("uint8_t*", vehPtr + VEH_CURRENT_GEAR)[0] = hwGear
-        -- Belt and braces alongside the code patch: while armed we WANT the
-        -- flag up so the one nod we allow actually has something to fire on.
+        -- with the code patch: while armed the flag must be up for the one nod
         local flags = ffi.cast("uint32_t*", vehPtr + VEH_FLAGS)
         if nodPending then
             flags[0] = bit.bor(flags[0], FLAG_AUDIO_CHANGING_GEAR)
             nodPending = false
         end
 
-        -- See the header: with a forward gear engaged the brake key must not
-        -- become reverse thrust, and in R the throttle must not push forward.
+        -- see the header: no reverse thrust from the brake in a forward gear, no
+        -- forward push from the throttle in R
         if Gearbox.RealisticReverse[0] and vel < 0.01 then
             if gear >= GEAR_NEUTRAL then
                 pad.setKeyState(gkeys.vehicle.BRAKE, 0)
@@ -559,8 +476,7 @@ local function enforce()
             * clamp(Gearbox.RevSmoothing[0], 0.01, 1.0)
         state.maxSpeedRaw = cloneTrans.m_MaxVelocity * UNITS_PER_MS
     else
-        -- Stock automatic: read the game's gear and derive the needle from the
-        -- live handling block, which we are not allowed to keep a copy of.
+        -- stock automatic: the game's gear, needle from the live handling block
         local handlingPtr = tonumber(ffi.cast("uint32_t*", vehPtr + VEH_HANDLING)[0])
         hwGear = ffi.cast("uint8_t*", vehPtr + VEH_CURRENT_GEAR)[0]
         state.clutch, state.shifting = false, false
@@ -568,9 +484,8 @@ local function enforce()
             local t = ffi.cast("ab_cTransmission*", handlingPtr + HANDLING_TRANS)
             numGears = t.m_nNumberOfGears
             hwGear = clamp(hwGear, 0, 5)
-            -- Same road-speed-over-gear-ratio model as revTargetFor; that one
-            -- reads the pristine snapshot, which only exists while we own the
-            -- vehicle, so the stock path takes the ratio from the live block.
+            -- revTargetFor's model, with the ratio from the live block (the
+            -- pristine snapshot exists only while we own the vehicle)
             local top  = hwGear == 0 and math.abs(t.m_aGears[0].MaxVelocity) or t.m_aGears[hwGear].MaxVelocity
             local idle = Gearbox.IdleRpm[0]
             local target = top > 1e-5
@@ -589,9 +504,7 @@ local function enforce()
     state.numGears  = numGears
     state.gasPedal  = gasPedal
     state.velUnits  = vel
-    -- Driving = a forward/reverse gear is actually connected. The shift lights
-    -- and the upshift cue hang off this so neither can fire while the box is in
-    -- neutral, the clutch is in, or the shift cut is still open.
+    -- a gear is connected: gates the shift lights and the upshift cue
     state.driving   = not (state.clutch or state.shifting) and gear ~= GEAR_NEUTRAL
     state.overRev   = state.driving and state.rpm >= 1.0
     state.shiftUpCue = state.driving and gear >= 1 and gear < numGears
@@ -601,9 +514,8 @@ local function enforce()
     -- The game publishes direction as the gear, not as a sign on the speed.
     state.reversing = hwGear == 0
 
-    -- Last, so the patch decision reads this tick's freshly published state.
-    -- On the stock automatic the game's own gear-change feel is correct and
-    -- must be left exactly as it is.
+    -- last, so the patch decision reads this tick's state; the stock automatic
+    -- keeps the game's own gear-change feel
     if manual then
         updatePatches(now)
     else
@@ -640,12 +552,8 @@ local function selectGear(target)
         announce(("Too fast to select reverse (%.0f km/h)."):format(state.speedKmh), clr_YELLOW)
         return false
     end
-    -- Money-shift guard. Dropping a gear at speed asks the engine to turn past
-    -- its limiter; a real sequential box refuses the gate and so does this one.
-    -- Checked for ANY change into a driving gear, not just downshifts: an
-    -- upshift always lowers revs so it passes for free, but re-engaging out of
-    -- neutral does not, and that path would otherwise slam first gear in at
-    -- whatever speed the car happened to be coasting.
+    -- Over-rev guard: refuse any change into a driving gear that would turn the
+    -- engine past its limiter (an upshift always passes; out of neutral may not).
     if Gearbox.BlockOverRev[0] and target > GEAR_NEUTRAL then
         local top = gearTopSpeed(target)
         if top > 1e-5 and (state.velUnits / top) > Gearbox.OverRevLimit[0] then
@@ -655,8 +563,7 @@ local function selectGear(target)
     end
     gear = target
     shiftAt = os.clock()
-    -- One nod on the next tick, so a real gear change still kicks the body the
-    -- way the stock game does - see applyShiftNod.
+    -- one nod on the next tick, so a real gear change still kicks the body
     nodPending = true
     return true
 end
@@ -667,10 +574,8 @@ local function shiftUp()
         return
     end
     if not state.manual then return end
-    -- Out of neutral, pick the gear that matches the road speed rather than
-    -- stepping to first. A sequential box only ever moves one gate, so coasting
-    -- in neutral at speed would otherwise leave the driver stuck: first is the
-    -- only gear reachable and the over-rev guard correctly refuses it.
+    -- Out of neutral, pick the gear matching road speed: a sequential box moves
+    -- one gate, and first at speed is refused by the over-rev guard.
     local target
     if gear == GEAR_NEUTRAL then
         target = gearForSpeed(state.velUnits)
@@ -694,9 +599,8 @@ local function shiftDown()
     end
 end
 
---- The clutch bind is a HOLD: its keybind type is KeyDown, which re-fires every
---- frame the key is down, so a timestamp is all the state needed. enforce()
---- treats the clutch as in while the stamp is fresh.
+--- The clutch is a hold: KeyDown re-fires every held frame, so a timestamp is
+--- all the state; enforce() treats the clutch as in while it is fresh.
 local function holdClutch()
     clutchAt = os.clock()
 end
@@ -710,25 +614,15 @@ local function setEnabled(enabled)
     return Gearbox.Enable[0]
 end
 
---- Put the vehicle's own handling block back. MUST run on script terminate /
---- reload: the game keeps our buffer address in CVehicle, and this Lua state
---- (and the buffer with it) is about to go away.
+--- Puts the vehicle's own handling block back. Must run on terminate/reload:
+--- CVehicle keeps our buffer's address.
 local function shutdown()
     restore()
     unpatchAll()
 end
 
---- TEST SEAM. Not part of the module's API and not called anywhere in the mod.
----
---- Everything below is filled from a real vehicle's handling block by
---- takeOver(), which cannot run headless: all memory access is gated on
---- MOONDEV, so with no game process there is no gear table, no patched
---- pointer, and nothing for the host suite to assert against.
----
---- Exposing it as one accessor rather than a setter per field keeps the
---- module's surface to a single key, and keeps the arrangement explicit: the
---- suite says what state it is creating instead of reaching into closures.
---- Same intent as wanted.ui's `_setAvailableForTest`.
+--- Test seam, not API: takeOver() can't run headless, so the host suite sets
+--- the state it asserts against here.
 function M._internalsForTest()
     return {
         -- The gear table a vehicle would have supplied. `gears` is indexed
@@ -738,9 +632,7 @@ function M._internalsForTest()
         getGear = function() return gear end,
         setGear = function(g) gear = g end,
 
-        -- The handling-pointer bookkeeping restore() is responsible for
-        -- clearing. Tests must be able to SET it: headless it is never
-        -- populated, so asserting it ends up nil would otherwise be vacuous.
+        -- settable: headless it is never populated, so asserting nil would be vacuous
         getPatch = function() return patchedVehPtr, patchedVehHandle, originalHandling end,
         setPatch = function(p, h, o) patchedVehPtr, patchedVehHandle, originalHandling = p, h, o end,
 

@@ -1,18 +1,10 @@
 --[[
-    driving.settings - the settings window for the driving mod.
-
-    Carries over autobind's Driving tab (autobind/ui/menus.lua
-    renderDrivingSettings) with the same controls, ranges and tooltips, so a
-    user moving to this mod finds the same knobs in the same order.
-
-    Deliberately does NOT depend on autobind/ui/{style,widgets}. The small
-    shared akacross.ui module provides the colour editor without that stack.
-
-    Gearbox and Speedo are read as globals at call time, same as the other
-    driving modules; the entry owns them.
+    driving.settings - the settings window. Doesn't depend on autobind's UI;
+    akacross.ui provides the colour editor. Gearbox and Speedo are the entry's
+    globals, read at call time.
 ]]
 
-local M = { _VERSION = '0.2.3' }  -- 0.2.3: Speedometer > Match Refresh Rate
+local M = { _VERSION = '0.2.4' }
 
 local imgui = require('akacross.mimgui')
 local scaleM = require('akacross.scale')
@@ -24,8 +16,7 @@ local gearboxM = require('driving.gearbox')
 
 local new = imgui.new
 
--- One buffer per colour, allocated once. Allocating inside the render loop
--- would churn a cdata object every frame the window is open.
+-- one buffer per colour, allocated once (not per frame)
 local buffers
 local function ensureBuffers()
     if buffers then return end
@@ -43,15 +34,13 @@ end
 local onSizeChanged = function() end
 function M.setSizeCallback(fn) onSizeChanged = fn or function() end end
 
--- Set by the entry. A UI-scale change re-bakes the font atlas, which is D3D
--- work and must happen on the render thread, so this only raises a flag - the
--- entry's OnFrame does the actual commit.
+-- Set by the entry. A UI-scale change re-bakes the font atlas on the render
+-- thread, so this only raises a flag.
 local onScaleChanged = function() end
 function M.setScaleCallback(fn) onScaleChanged = fn or function() end end
 
---- Re-read the pending UI scale from the config. The entry calls this after a
---- reset, which rewrites Settings.uiScale underneath us; without it the slider
---- would keep showing the pre-reset value and offer to "Apply" it back.
+--- Re-reads the pending UI scale after a reset rewrote Settings.uiScale, so the
+--- slider doesn't offer to "Apply" the old value.
 function M.resync()
     ifaceM.resync(Settings.uiScale)
 end
@@ -70,8 +59,7 @@ function M.renderTransmission()
     seed()
     style.section("Manual Transmission")
 
-    -- Through setEnabled, not a raw checkbox on the cdata: turning it off has
-    -- to hand the vehicle its own handling block back, not just clear a flag.
+    -- through setEnabled: off hands the vehicle its own handling block back
     local manualOn = Gearbox.Enable[0]
     if imgui.Checkbox(("Enable %s##GearboxEnable"):format(manualOn and "On" or "Off"), Gearbox.Enable) then
         Gearbox.Enable[0] = manualOn -- let setEnabled own the transition
@@ -114,11 +102,7 @@ function M.renderTransmission()
     imgui_funcs.CustomTooltip("How far past the limiter a downshift may land before it is refused. 1.00 blocks anything over the redline.")
 end
 
---[[
-    How the gauge's needle is shaped from the gearbox's revs. Its own tab: on
-    the Transmission tab these four sliders made it the tallest in the menu,
-    and every other tab carried the dead space.
-]]
+-- How the gauge's needle is shaped from the gearbox's revs.
 function M.renderRevNeedle()
     seed()
     style.section("Rev Needle")
@@ -180,20 +164,7 @@ function M.renderSpeedo()
     imgui_funcs.CustomTooltip("Fraction of the sweep painted red.")
 end
 
---[[
-    How the gauge LOOKS, split off the Speedometer tab (0.2.0).
-
-    One panel used to carry both what the gauge shows and every colour in it,
-    and at the window's design height the last two colour rows were below the
-    fold - the redline and text pickers could only be reached by scrolling a
-    tab that gave no sign it scrolled. They are also two genuinely different
-    jobs: the tab above decides what the instrument reads, this one decides how
-    it is painted, and nothing here changes a number.
-
-    Rounding comes with them rather than staying above: it is the corner radius
-    of the gauge's own background plate, which is only meaningful next to the
-    background and border it rounds.
-]]
+-- How the gauge looks: its colours, and the rounding of its background plate.
 function M.renderAppearance()
     seed()
     style.section("Plate")
@@ -220,9 +191,8 @@ function M.renderAppearance()
     uiM.editColor('##SpeedoTextClr', buffers.text, Speedo.TextColor, "Text", true)
 end
 
---- Scaling. The tab itself is akacross.interface, shared with fastmap so the
---- two mods cannot drift apart again; everything below is the driving-specific
---- data it renders.
+--- Scaling: the tab is akacross.interface (shared with fastmap); this is the
+--- driving-specific data it renders.
 function M.renderInterface()
     ensureBuffers()
     ifaceM.render{
@@ -236,9 +206,7 @@ function M.renderInterface()
             {
                 label = "Speedo scale", id = "SpeedoScale", cdata = Speedo.Scale,
                 min = 0.5, max = 2.5,
-                -- Geometry is live: it costs one window measurement. The gauge
-                -- also has its own baked font face, so the re-bake goes on the
-                -- drag-end commit rather than every frame of the drag.
+                -- geometry is live; the gauge face re-bakes on the drag-end commit
                 onChange = function() onSizeChanged() end,
                 onCommit = function() onScaleChanged() end,
                 tooltip = "Size of the speedometer only. Independent of the UI scale above, because a readable menu and a readable instrument are rarely the same size.",
