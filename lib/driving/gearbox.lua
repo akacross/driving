@@ -28,7 +28,7 @@
     All memory access is gated on MOONDEV (no game process headless).
 ]]
 
-local M = { _VERSION = '0.4.2' }
+local M = { _VERSION = '0.5.0' }
 
 local ffi = require('ffi')
 local bit = require('bit')
@@ -320,23 +320,39 @@ local function gearTopSpeed(hwGear)
     return hwGear == 0 and math.abs(g.max) or g.max
 end
 
---- Engine speed as a fraction of redline: `vel / gearTopSpeed`, continuous over
---- the gear and 1.0 at the limiter. Not a map of the band [prev.max, this.max]:
---- short-shifting would clamp the needle at idle, then jump.
-local function revTargetFor(hwGear, vel, gasPedal, disengaged)
+--- A slow, irregular -1..1: three incommensurate sines, so the idle needle
+--- never settles into a visible loop.
+local function idleWave(t)
+    return (math.sin(t * 6.3) * 0.6 + math.sin(t * 11.7 + 1.3) * 0.3 + math.sin(t * 2.9 + 0.7) * 0.4) / 1.3
+end
+
+--- Engine speed as a fraction of redline. In gear it is `vel / top` (the gear's
+--- redline speed), continuous over the gear and 1.0 at the limiter, not a map of
+--- the band [prev.max, this.max]: short-shifting would clamp the needle at idle,
+--- then jump. Disengaged it follows the throttle. With the engine off it is 0;
+--- near idle it wobbles by Gearbox.IdleWobble, fading out as the revs rise.
+local function revTarget(top, vel, gasPedal, disengaged, engineOn, now)
+    if not engineOn then
+        return 0.0
+    end
     local idle = Gearbox.IdleRpm[0]
+    local base
     if disengaged then
         -- nothing driving the wheels: the needle answers the throttle, short of
         -- the limiter so blipping in neutral can't set off the shift lights
         local ceiling = clamp(Gearbox.FreeRevCeiling[0], idle + 0.05, 0.99)
-        return idle + (ceiling - idle) * clamp(math.abs(gasPedal), 0, 1)
+        base = idle + (ceiling - idle) * clamp(math.abs(gasPedal), 0, 1)
+    elseif top <= 1e-5 then
+        base = idle
+    else
+        -- slightly past 1.0 so the limiter reads on the stop; the gauge clamps
+        base = clamp(math.max(idle, vel / top), 0.0, 1.08)
     end
-    local top = gearTopSpeed(hwGear)
-    if top <= 1e-5 then
-        return idle
+    local wobble = Gearbox.IdleWobble[0] * clamp(1.0 - (base - idle) / 0.08, 0.0, 1.0)
+    if wobble <= 0 then
+        return base
     end
-    -- slightly past 1.0 so the limiter reads on the stop; the gauge clamps
-    return clamp(math.max(idle, vel / top), 0.0, 1.08)
+    return math.max(0.0, base + wobble * idleWave(now))
 end
 
 --- Suppresses phantom gear changes while the manual box is engaged.
@@ -412,6 +428,8 @@ local function enforce()
         restore()
         unpatchAll()
         state.inVehicle, state.manual = false, false
+        state.speedRaw, state.speedKmh, state.velUnits = 0.0, 0.0, 0.0
+        state.driving, state.shiftUpCue, state.overRev = false, false, false
         return
     end
 
@@ -441,6 +459,8 @@ local function enforce()
     local speedMs = getCarSpeed(car)          -- m/s, unsigned
     local vel = speedMs / UNITS_PER_MS        -- per-frame units: the gear table's own unit
     local gasPedal = ffi.cast("float*", vehPtr + VEH_GAS_PEDAL)[0]
+    -- CVehicle::vehicleFlags.bEngineOn (bit 4); SA-MP's SetVehicleParamsEx sets it
+    local engineOn = isCarEngineOn(car)
     local now = os.clock()
 
     local hwGear
@@ -472,7 +492,7 @@ local function enforce()
         end
 
         state.clutch, state.shifting = clutch, shifting
-        state.rpm = state.rpm + (revTargetFor(hwGear, vel, gasPedal, disengaged) - state.rpm)
+        state.rpm = state.rpm + (revTarget(gearTopSpeed(hwGear), vel, gasPedal, disengaged, engineOn, now) - state.rpm)
             * clamp(Gearbox.RevSmoothing[0], 0.01, 1.0)
         state.maxSpeedRaw = cloneTrans.m_MaxVelocity * UNITS_PER_MS
     else
@@ -484,14 +504,11 @@ local function enforce()
             local t = ffi.cast("ab_cTransmission*", handlingPtr + HANDLING_TRANS)
             numGears = t.m_nNumberOfGears
             hwGear = clamp(hwGear, 0, 5)
-            -- revTargetFor's model, with the ratio from the live block (the
-            -- pristine snapshot exists only while we own the vehicle)
-            local top  = hwGear == 0 and math.abs(t.m_aGears[0].MaxVelocity) or t.m_aGears[hwGear].MaxVelocity
-            local idle = Gearbox.IdleRpm[0]
-            local target = top > 1e-5
-                and clamp(math.max(idle, vel / top), 0.0, 1.08)
-                or idle
-            state.rpm = state.rpm + (target - state.rpm) * clamp(Gearbox.RevSmoothing[0], 0.01, 1.0)
+            -- the same model, with the ratio from the live block (the pristine
+            -- snapshot exists only while we own the vehicle)
+            local top = hwGear == 0 and math.abs(t.m_aGears[0].MaxVelocity) or t.m_aGears[hwGear].MaxVelocity
+            state.rpm = state.rpm + (revTarget(top, vel, gasPedal, false, engineOn, now) - state.rpm)
+                * clamp(Gearbox.RevSmoothing[0], 0.01, 1.0)
             state.maxSpeedRaw = t.m_MaxVelocity * UNITS_PER_MS
         end
         gear = hwGear == 0 and GEAR_REVERSE or hwGear
@@ -641,6 +658,9 @@ function M._internalsForTest()
 
         getClutchAt = function() return clutchAt end,
         setClutchAt = function(v) clutchAt = v end,
+
+        revTarget = revTarget,
+        idleWave = idleWave,
     }
 end
 

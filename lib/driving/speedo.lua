@@ -10,7 +10,7 @@
     manual box and the stock automatic alike. `Speedo` is the entry's global.
 ]]
 
-local M = { _VERSION = '0.3.1' }
+local M = { _VERSION = '0.3.3' }
 
 local imgui = require('akacross.mimgui')
 local gearboxM = require('driving.gearbox') -- leaf (ffi + game.keys): safe to top-require
@@ -70,11 +70,14 @@ local function u32Mix(from, to, t, alpha)
     return imgui.GetColorU32Vec4(colScratch)
 end
 
---- Draws `text` centred on (x, y) at `px` pixels. Only minifying a baked face
---- looks clean, so the entry bakes a `speedo` face for the 44px speed digits.
+--- Draws `text` centred on (x, y) at `px` pixels. A baked face looks clean
+--- drawn at or a little under its size, so the entry bakes `speedo` for the
+--- 44px digits and `speedoSmall` for the 11px and 10px labels; on a whole pixel,
+--- or every glyph is filtered between two and small text blurs.
 local function centredText(drawList, font, px, x, y, colour, text)
     local size = font:CalcTextSizeA(px, 9999.0, 0.0, text)
-    drawList:AddTextFontPtr(font, px, V(pA, x - size.x * 0.5, y - size.y * 0.5), colour, text)
+    drawList:AddTextFontPtr(font, px,
+        V(pA, math.floor(x - size.x * 0.5 + 0.5), math.floor(y - size.y * 0.5 + 0.5)), colour, text)
 end
 
 --- Point on the gauge circle at sweep fraction `t` (0 = left stop, 1 = right).
@@ -127,7 +130,7 @@ local function drawArcs(drawList, cx, cy, radius, u, rpm, redline)
     end
 end
 
-local function drawScale(drawList, font, cx, cy, radius, u, redline)
+local function drawScale(drawList, small, cx, cy, radius, u, redline)
     local textCol = u32(Speedo.TextColor, 0.85)
     local majorCol = u32(Speedo.TextColor, 0.75)
     local minorCol = u32(Speedo.TextColor, 0.42)
@@ -145,7 +148,7 @@ local function drawScale(drawList, font, cx, cy, radius, u, redline)
 
         if major and Speedo.ShowRpmScale[0] then
             local lx, ly = arcPoint(cx, cy, radius - 27.0 * u, t)
-            centredText(drawList, font, 11.0 * u, lx, ly,
+            centredText(drawList, small, 11.0 * u, lx, ly,
                 t >= redline and redCol or textCol, tostring(math.floor(i / 2)))
         end
     end
@@ -249,6 +252,17 @@ end
 -- Public surface
 -- ---------------------------------------------------------------------------
 
+--- The readout: GET_CAR_SPEED m/s times `factor` (4.80 the usual SA scale, 3.60
+--- exact km/h), mph divided by 1.609344. Under half a unit (a parked car's
+--- physics jitter) it reads 0; from there it rounds up, so creeping reads 1.
+local function displaySpeed(speedRaw, factor, mph)
+    local shown = speedRaw * (mph and factor / gearboxM.KMH_PER_MPH or factor)
+    if shown < 0.5 then
+        return 0
+    end
+    return math.ceil(shown)
+end
+
 --- Window size in real pixels for the entry's buildWindowSizes: scaleM.auto(),
 --- not scaleM.i(). The gauge follows the display but has its own Scale instead
 --- of the UI slider.
@@ -284,11 +298,12 @@ local function renderSpeedo(sample)
     end
     local drawList = imgui.GetWindowDrawList()
     local pos, size = imgui.GetWindowPos(), imgui.GetWindowSize()
-    -- the gauge's own face, falling back to the UI face (only costs sharpness)
+    -- the gauge's own faces, falling back to the UI face (only costs sharpness)
     local font = (fontData.speedo and fontData.speedo.ptr) or fontData.x2large.ptr
     if not font then
         return
     end
+    local small = (fontData.speedoSmall and fontData.speedoSmall.ptr) or font
 
     -- design px at BASE_WIDTH to screen px
     local u = size.x / BASE_WIDTH
@@ -306,24 +321,18 @@ local function renderSpeedo(sample)
 
     drawFace(drawList, cx, cy, radius, u)
     drawArcs(drawList, cx, cy, radius, u, rpm, redline)
-    drawScale(drawList, font, cx, cy, radius, u, redline)
+    drawScale(drawList, small, cx, cy, radius, u, redline)
     -- needle before the readouts, so the digits and gear block sit on top
     drawNeedle(drawList, cx, cy, radius, u, rpm)
 
-    -- GET_CAR_SPEED m/s times Speedo.SpeedFactor (4.80 the usual SA scale, 3.60
-    -- exact km/h); mph divides by 1.609344. Rounded up, so creeping never reads 0.
     local mph = Speedo.Units[0] == 1
-    local factor = Speedo.SpeedFactor[0]
-    if mph then
-        factor = factor / gearboxM.KMH_PER_MPH
-    end
-    local digits = string.format("%.0f", math.ceil(st.speedRaw * factor))
+    local digits = string.format("%d", displaySpeed(st.speedRaw, Speedo.SpeedFactor[0], mph))
     local digitY = cy - radius * 0.40
     -- shadow first, so the readout survives bright tarmac
     centredText(drawList, font, 44.0 * u, cx + 2.0 * u, digitY + 2.0 * u,
         u32(Speedo.BackgroundColor, 0.85, 0.0), digits)
     centredText(drawList, font, 44.0 * u, cx, digitY, u32(Speedo.TextColor, 1.0), digits)
-    centredText(drawList, font, 11.0 * u, cx, digitY + 25.0 * u,
+    centredText(drawList, small, 11.0 * u, cx, digitY + 25.0 * u,
         u32(Speedo.TextColor, 0.6), mph and "MPH" or "KM/H")
 
     if Speedo.ShowGear[0] then
@@ -332,17 +341,23 @@ local function renderSpeedo(sample)
     end
 
     -- Manual/Auto badge in the panel corner outside the arc (the needle sweeps
-    -- under the gear block); a draw-list button with hover and click.
+    -- under the gear block); a draw-list button with hover and click. Anchored
+    -- at its left edge, and its text shrinks if it would reach the shift lights.
     do
         local badgeText = st.manual and "MANUAL" or "AUTO"
-        local px = 9.0 * u
-        local bx = pos.x + 27.0 * u
+        local padX, padY = 3.5 * u, 3.0 * u
+        local left = pos.x + 6.0 * u
+        local roomFor = (pos.x + size.x * 0.16 - 4.0 * u) - left - 2 * padX
+        local px = 10.0 * u
+        local sizeT = small:CalcTextSizeA(px, 9999.0, 0.0, badgeText)
+        if sizeT.x > roomFor and roomFor > 0 then
+            px = px * roomFor / sizeT.x
+            sizeT = small:CalcTextSizeA(px, 9999.0, 0.0, badgeText)
+        end
         local by = pos.y + 15.0 * u
-        local sizeT = font:CalcTextSizeA(px, 9999.0, 0.0, badgeText)
-        local padX, padY = 6.0 * u, 3.0 * u
-        local left = bx - sizeT.x * 0.5 - padX
+        local right = left + sizeT.x + 2 * padX
+        local bx = (left + right) * 0.5
         local top = by - sizeT.y * 0.5 - padY
-        local right = bx + sizeT.x * 0.5 + padX
         local bottom = by + sizeT.y * 0.5 + padY
 
         local mouse = imgui.GetMousePos()
@@ -355,16 +370,16 @@ local function renderSpeedo(sample)
         drawList:AddRect(V(pA, left, top), V(pB, right, bottom), u32(Speedo.TextColor, hovered and 0.9 or 0.25), 4.0 * u)
 
         -- text
-        centredText(drawList, font, px, bx, by, u32(Speedo.TextColor, hovered and 1.0 or 0.7), badgeText)
+        centredText(drawList, small, px, bx, by, u32(Speedo.TextColor, hovered and 1.0 or 0.7), badgeText)
 
         if clicked then
-            Gearbox.Enable[0] = not Gearbox.Enable[0]
-            gearboxM.setEnabled(Gearbox.Enable[0])
+            gearboxM.setEnabled(not Gearbox.Enable[0])
         end
     end
 end
 
 M.ASPECT       = ASPECT
+M.displaySpeed = displaySpeed
 M.BASE_WIDTH   = BASE_WIDTH
 M.renderSpeedo = renderSpeedo
 M.shouldRender = shouldRender

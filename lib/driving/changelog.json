@@ -1,6 +1,15 @@
 {
     "entries": [
         {
+            "version": "0.1.13",
+            "changes": [
+                "The speed reads 0 when the car is standing still, instead of 1 from the physics' tiny residual movement.",
+                "With the engine off the rev needle drops to 0 instead of resting at idle.",
+                "At idle the rev needle breathes a little, so a running engine never sits dead still (Rev Needle tab > Idle wobble; 0 holds it steady).",
+                "The gauge's small text (the MANUAL/AUTO badge, the scale numbers and the unit) is sharp: it has a face of its own instead of the speed digits' shrunk five times, and sits on whole pixels. The MANUAL badge no longer touches the shift lights."
+            ]
+        },
+        {
             "version": "0.1.12",
             "changes": [
                 "The akacross libraries it shares with the other akacross mods now update on their own, as Shared runtime in Interface > Updates: a fix to them no longer waits for a new version of this mod."

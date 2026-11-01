@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.12")
+script_version("0.1.13")
 script_authors("akacross")
 script_url("https://gitlab.com/akacross/driving")
 
@@ -222,6 +222,7 @@ Gearbox = {
     BlockOverRev = new.bool(true),
     OverRevLimit = new.float[1](1.05),
     IdleRpm = new.float[1](0.14),
+    IdleWobble = new.float[1](0.012),
     FreeRevCeiling = new.float[1](0.75),
     ShiftUpAt = new.float[1](0.90),
     RevSmoothing = new.float[1](0.25)
@@ -373,12 +374,14 @@ local claimSet = claimsM.join{script = scriptName, supersedes = {'autobind'},
 -- ---------------------------------------------------------------------------
 -- Fonts
 -- ---------------------------------------------------------------------------
--- Two faces at different factors. x2large is UI text and follows the UI scale;
--- speedo is the gauge, which has its own Scale over the resolution factor and
--- must be baked at the factor it is drawn at. Base 44 is its largest glyph (the
--- speed digits; the rest are 31, 11 and 9). Both .ptr are nil until
--- OnInitialize, so speedo guards on them.
+-- x2large is UI text and follows the UI scale; the gauge's faces have its own
+-- Scale over the resolution factor and are baked at the factor they are drawn
+-- at. speedo is baked for the 44px speed digits (the 31px gear shrinks from it
+-- cleanly); speedoSmall for the 11px labels and the 10px badge, which a 44px
+-- face shrunk 4-5x without mipmaps renders thin and jagged. Each .ptr is nil
+-- until OnInitialize, so speedo guards on them.
 local SPEEDO_GLYPH_PX = 44.0
+local SPEEDO_SMALL_PX = 11.0
 
 --- The gauge's factor: resolution times the user's gauge scale, not
 --- scaleM.get() (matches speedo.windowSize()).
@@ -390,6 +393,10 @@ end
 --- (~220px) costs more than the sharpness is worth.
 local function speedoFontPx()
     return math.min(SPEEDO_GLYPH_PX * gaugeFactor(), 120.0)
+end
+
+local function speedoSmallFontPx()
+    return math.min(SPEEDO_SMALL_PX * gaugeFactor(), 40.0)
 end
 
 -- akacross.app: the menu face with icons is Fonts[0], then x2large and the
@@ -406,6 +413,7 @@ local app = appM.new{
         {name = 'menu', icons = true},
         {name = 'x2large', size = 18.0},
         {name = 'speedo', size = speedoFontPx},
+        {name = 'speedoSmall', size = speedoSmallFontPx},
     }},
 }
 local windows = app.windows
@@ -465,8 +473,6 @@ local SETTINGS_DESIGN = {w = 720, h = 512}
 -- Live status at the top: the gearbox has four ways of not engaging (off,
 -- another script's claim, on foot, unsupported vehicle). Strings are cached on
 -- the values that decide them; style.card calls these every frame.
-local styleM = require('akacross.style')
-
 local cardCache = {onFor = nil, on = '', rightFor = nil, right = '', statusFor = nil, status = ''}
 
 local function cardTitle()

@@ -7,9 +7,9 @@
     "timestamp": 1793050674,
     "modules": {
         "entry": "driving.lua",
-        "entrySha256": "cd22cd04838f635de95886601d2913cc97aa1a6a630a0a7d82c0e04787bbc71f",
-        "entrySize": 31975,
-        "entryUrl": "https://gitlab.com/akacross/driving/-/raw/v0.1.12/driving.lua",
+        "entrySha256": "08920c5ce638e2a625d5515e22a54987bded760fb3ae8361176dcb7022e89349",
+        "entrySize": 32248,
+        "entryUrl": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/driving.lua",
         "files": {
             "akacross/app.lua": {
                 "sha256": "5c4f36c704fca1e1d872d80dd0bdc8f41edeb8bb865c1cd1ddc8baaa1138a8c2",
@@ -364,28 +364,28 @@
                 "version": "0.10.5"
             },
             "driving/changelog.json": {
-                "sha256": "8082b861a9d8749aa3e42a476b4d55c356ddda765c5e1c17b76390fabf6b0653",
-                "size": 2888,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.12/lib/driving/changelog.json",
-                "version": "0.1.12"
+                "sha256": "85c03db6b975ec100741ce8220a1c34cc8a33e8bbd6579d7f4bd5c070d910279",
+                "size": 3611,
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/changelog.json",
+                "version": "0.1.13"
             },
             "driving/gearbox.lua": {
-                "sha256": "d1baf5d0e0e54baf044603708adc036396cb27e08ee9d76dae9a09bf2860d425",
-                "size": 27544,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.12/lib/driving/gearbox.lua",
-                "version": "0.4.2"
+                "sha256": "8aafc9917856c7371df7db485c8a24271f748aa2094f69a83c9f2485a9ca2899",
+                "size": 28467,
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/gearbox.lua",
+                "version": "0.5.0"
             },
             "driving/settings.lua": {
-                "sha256": "e348a398dbb80c181ea7304999315cf6de1b3efa9ef84bad91b5fd179ddff977",
-                "size": 10750,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.12/lib/driving/settings.lua",
-                "version": "0.2.4"
+                "sha256": "eb9f1b14edd7484d7350a31aab45cf80c3cacd9dc113f175f779f3e7cdd119fd",
+                "size": 11060,
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/settings.lua",
+                "version": "0.2.5"
             },
             "driving/speedo.lua": {
-                "sha256": "661ecd50172fab459e14f3f21f7758c001427369555be9f741100fc82047b36c",
-                "size": 15376,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.12/lib/driving/speedo.lua",
-                "version": "0.3.1"
+                "sha256": "479eb6307a5c3dd405ec4488f22b7c1776d0827f4bc82d7b45bd83259c382e77",
+                "size": 16149,
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/speedo.lua",
+                "version": "0.3.3"
             }
         },
         "mod": "driving",
@@ -451,13 +451,13 @@
             "akacross/update_ui.lua": ">=0.2.0",
             "akacross/updater.lua": ">=0.4.0",
             "akacross/window.lua": ">=0.10.5",
-            "driving/changelog.json": ">=0.1.12",
-            "driving/gearbox.lua": ">=0.4.2",
-            "driving/settings.lua": ">=0.2.4",
-            "driving/speedo.lua": ">=0.3.1"
+            "driving/changelog.json": ">=0.1.13",
+            "driving/gearbox.lua": ">=0.5.0",
+            "driving/settings.lua": ">=0.2.5",
+            "driving/speedo.lua": ">=0.3.3"
         },
         "revision": 1,
         "schema": 1,
-        "version": "0.1.12"
+        "version": "0.1.13"
     }
 }

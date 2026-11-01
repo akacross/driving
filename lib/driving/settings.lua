@@ -4,7 +4,7 @@
     globals, read at call time.
 ]]
 
-local M = { _VERSION = '0.2.4' }
+local M = { _VERSION = '0.2.5' }
 
 local imgui = require('akacross.mimgui')
 local scaleM = require('akacross.scale')
@@ -110,6 +110,10 @@ function M.renderRevNeedle()
     imgui.SliderFloat("##GearboxIdle", Gearbox.IdleRpm, 0.0, 0.5, "%.2f")
     style.endLabelled()
     imgui_funcs.CustomTooltip("Where the needle rests with the engine running, as a fraction of the redline.")
+    style.labelled("Idle wobble")
+    imgui.SliderFloat("##GearboxIdleWobble", Gearbox.IdleWobble, 0.0, 0.05, "%.3f")
+    style.endLabelled()
+    imgui_funcs.CustomTooltip("How much the needle breathes around idle, so a running engine never sits dead still. It fades out as the revs rise. 0 holds it steady.")
     style.labelled("Smoothing")
     imgui.SliderFloat("##GearboxSmoothing", Gearbox.RevSmoothing, 0.02, 1.0, "%.2f")
     style.endLabelled()
