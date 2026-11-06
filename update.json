@@ -1,390 +1,407 @@
 {
-    "version": "0.1.13",
-    "lastversion": "0.1.12",
+    "version": "0.1.14",
+    "lastversion": "0.1.13",
     "updatedBy": "akacross",
-    "date": "11/01/26",
-    "time": "05:40",
-    "timestamp": 1793529651,
+    "date": "11/06/26",
+    "time": "15:15",
+    "timestamp": 1793996120,
     "modules": {
         "entry": "driving.lua",
-        "entrySha256": "08920c5ce638e2a625d5515e22a54987bded760fb3ae8361176dcb7022e89349",
-        "entrySize": 32248,
-        "entryUrl": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/driving.lua",
+        "entrySha256": "41e912b03374ad61661a4f8f604ca7ff6f2ad6aedbf236592b5ac155294a8447",
+        "entrySize": 32667,
+        "entryUrl": "https://gitlab.com/akacross/driving/-/raw/v0.1.14/driving.lua",
         "files": {
             "akacross/app.lua": {
                 "sha256": "5c4f36c704fca1e1d872d80dd0bdc8f41edeb8bb865c1cd1ddc8baaa1138a8c2",
                 "size": 17039,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/app.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/app.lua",
                 "version": "0.3.5"
             },
             "akacross/carbJsonConfig.lua": {
                 "sha256": "4e86d36b8a6ba8d70fda1e332c9f65dead1e84de3f65e1fadf8a1d97603ef7a0",
                 "size": 39486,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/carbJsonConfig.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/carbJsonConfig.lua",
                 "version": "0.1.3"
             },
             "akacross/changelog.json": {
-                "sha256": "a6e3cf284945c1279a22f5f93b09d96086a8bf17dabdf7317c9150704b248869",
-                "size": 439,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/changelog.json",
-                "version": "1.0.0"
+                "sha256": "8370e2e5e2ba937c494a14b472f918838e69dc21ea0236a8c2648a44376bbcba",
+                "size": 2315,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/changelog.json",
+                "version": "1.0.2"
             },
             "akacross/claims.lua": {
                 "sha256": "a11f68e3c4dfae26db8783007038406a6b87b4f8337a74905775e2a88413194e",
                 "size": 18093,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/claims.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/claims.lua",
                 "version": "0.3.1"
             },
             "akacross/colors.lua": {
                 "sha256": "ce6ce443d658f490b66d744c597d748cf53678d541e854345330c4348b4d066c",
                 "size": 6470,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/colors.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/colors.lua",
                 "version": "0.1.5"
             },
             "akacross/commands.lua": {
                 "sha256": "10e0b197d7a8a736101cdcf2bf7db28bddae36485b250b3a090d8d70fa35cc28",
                 "size": 5917,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/commands.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/commands.lua",
                 "version": "0.2.1"
             },
             "akacross/config.lua": {
                 "sha256": "de8b788557f34789167b2ebd444567fe7bb418e98087ce0d9860eb9142f9faf4",
                 "size": 34498,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/config.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/config.lua",
                 "version": "0.5.1"
+            },
+            "akacross/core.dll": {
+                "sha256": "c5a938d1d3c12c9e849187a003502b770a8d891cb8d8ae367d2cb22c8f7d8e8a",
+                "size": 255488,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/core.dll"
+            },
+            "akacross/core.lua": {
+                "sha256": "beab7f199c71cc542f222ef268b0bb64e491cd9e02848e6570ead0d053633ee0",
+                "size": 2063,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/core.lua",
+                "version": "0.1.0"
             },
             "akacross/cursor.lua": {
                 "sha256": "00559e3f88f166805d8fc8d4f252188f7890763c1b9d12e18a757ab0449c888a",
                 "size": 28794,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/cursor.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/cursor.lua",
                 "version": "0.2.12"
             },
             "akacross/deps.lua": {
-                "sha256": "5737678b90b21cf907a1fa40c79728f815e0304aac532760221182f323b1dafe",
-                "size": 74027,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/deps.lua",
-                "version": "0.11.0"
+                "sha256": "9cdcfe0b0d06ec61a9a417f361530159e00e2a155e4249aefe92bfe581d74dcf",
+                "size": 74480,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/deps.lua",
+                "version": "0.11.1"
             },
             "akacross/draw.lua": {
-                "sha256": "b09650752624ce9d4da1e5eb1b94629358dbdf59dbf5e10929b7b23633be59aa",
-                "size": 17931,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/draw.lua",
-                "version": "0.5.1"
+                "sha256": "6179c15de3d041c5a20428811240703288a2dc9161309fc71315cdeb4d5ea8e8",
+                "size": 19649,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/draw.lua",
+                "version": "0.5.3"
             },
             "akacross/draw_imgui.lua": {
-                "sha256": "c8e56c9f43df6f75a6bdf080abb0d14f466e785611ac1bf5437a4f47eea22e2f",
-                "size": 36112,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/draw_imgui.lua",
-                "version": "0.3.6"
+                "sha256": "db249a10e571a7097580c52ab0d7d687c3943a7e4fa34a21d17aa96be8219eee",
+                "size": 36174,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/draw_imgui.lua",
+                "version": "0.3.7"
             },
             "akacross/font_atlas.lua": {
                 "sha256": "794b16844ac1d8673f9e31f10c2d1da51d2f0dba7cf836a0f5f97d9fca1aad3f",
                 "size": 3908,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/font_atlas.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/font_atlas.lua",
                 "version": "0.2.2"
             },
             "akacross/fonts.lua": {
                 "sha256": "c8230344e727ad9a6dbc70c81cae39fa293a53f4d018cc8e94d298a434092e78",
                 "size": 24752,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/fonts.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/fonts.lua",
                 "version": "0.1.4"
             },
             "akacross/functions.lua": {
-                "sha256": "6f0344dde488d7a34e3a3e42354f309caf531cb1f70c88d8281623c55c6d3e10",
-                "size": 24987,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/functions.lua",
-                "version": "0.2.4"
+                "sha256": "fd5aa9bb94baedc02369fb812d1e4b80a607cc720c8ae0652e5698f828dc8802",
+                "size": 25488,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/functions.lua",
+                "version": "0.2.5"
             },
             "akacross/hash.lua": {
                 "sha256": "08b3f6f676468e0f4500159a344841a44e24287051f05a859939d59c4ac489a7",
                 "size": 6979,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/hash.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/hash.lua",
                 "version": "0.1.2"
             },
             "akacross/hotkeys.lua": {
                 "sha256": "27ad514ce6cd6c61edf02dafcd6cad70f8ee14dd489f91d0782feed0160171ba",
                 "size": 15584,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/hotkeys.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/hotkeys.lua",
                 "version": "0.2.3"
             },
             "akacross/imgui_funcs.lua": {
                 "sha256": "bdf6f82b73f8713a9a469e326e167c5c77d70d3e07667cb84ff923743cf60731",
                 "size": 12638,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/imgui_funcs.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/imgui_funcs.lua",
                 "version": "0.2.6"
             },
             "akacross/interface.lua": {
                 "sha256": "ee9d06ce2c553de499f8edbb8cd15a99e488466a1094d51147c675028ea56616",
                 "size": 6106,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/interface.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/interface.lua",
                 "version": "0.2.1"
             },
             "akacross/keybinds.lua": {
                 "sha256": "4564e62b7d84d2c98e3b45ead226b886295673fc4f7b86b54d824ebc35076d74",
                 "size": 9964,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/keybinds.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/keybinds.lua",
                 "version": "0.4.2"
             },
             "akacross/log.lua": {
-                "sha256": "58aac58e2745984ff68f045b24647c6e0b7fd38e899cd5061008f19789f20eb4",
-                "size": 38944,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/log.lua",
-                "version": "0.3.1"
+                "sha256": "53e8419a53a30b98fd5d7214081e55da8834b35705e59813ddd8788e5ad80e2a",
+                "size": 39463,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/log.lua",
+                "version": "0.4.0"
             },
             "akacross/mimgui/README.md": {
                 "sha256": "720172616939ca0eceedbc23f5de5e073df5eed0a05377807da0c1a11d304373",
                 "size": 7972,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/README.md",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/README.md",
                 "version": "1.7.2"
             },
             "akacross/mimgui/SOURCES.json": {
                 "sha256": "c70738b666a30e79b365d335b58f48a1a04fb3f865ce0109d6a837fae2c98359",
                 "size": 3174,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/SOURCES.json"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/SOURCES.json"
             },
             "akacross/mimgui/compat72.lua": {
                 "sha256": "04861ce159888ca166b80b230cebe394cc3249bc6d5c66c04f2f59aef36f7a03",
                 "size": 11659,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/compat72.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/compat72.lua",
                 "version": "0.3.1"
             },
             "akacross/mimgui/gate.lua": {
                 "sha256": "12dfaa706b6e907b6e2d674e90ce91f5b1a1241dd64ba5a2701d724adcdf44c9",
                 "size": 7631,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/gate.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/gate.lua",
                 "version": "0.1.3"
             },
             "akacross/mimgui/guard.lua": {
                 "sha256": "1578d2531d86191ef6217bc3265768d2511078247714a2237bb21c1e713669c4",
                 "size": 991,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/guard.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/guard.lua",
                 "version": "0.1.0"
             },
             "akacross/mimgui/init.lua": {
                 "sha256": "15e99ae2e19a15dc5c9041075a72497a99ca5c8eda32121df0626f53e26cc25e",
                 "size": 73,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/init.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/init.lua",
                 "version": "0.1.0"
             },
             "akacross/mimgui/loader.lua": {
                 "sha256": "5befb1f7c327b35e9e041fad9bef01913e77fa69294af522a1664e6fbf1b0f2f",
                 "size": 2770,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/loader.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/loader.lua",
                 "version": "0.1.4"
             },
             "akacross/mimgui/settings.lua": {
                 "sha256": "736aa9b3080b67166fa1970551570872b554d0b70c4b0a20d2bb667ab1202b2e",
                 "size": 159,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/settings.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/settings.lua",
                 "version": "0.1.0"
             },
             "akacross/mimgui/v1_72/LICENSE": {
                 "sha256": "df4b74acb305863b56efce70b9d1d03541c3fb8670b2d41c64cc5c6e1cd8462d",
                 "size": 1060,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/LICENSE"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/LICENSE"
             },
             "akacross/mimgui/v1_72/cdefs.lua": {
                 "sha256": "8e5d3488f23c446a6a8a61b6b0ecc25cc38f326257b14801023bfad3bf650a7e",
                 "size": 118018,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/cdefs.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/cdefs.lua"
             },
             "akacross/mimgui/v1_72/cimguidx9_v1_72.dll": {
                 "sha256": "1a7a059974c33095edc2f2da880d7c79c99d7e3b3c189e2f51036bb7e519d88b",
                 "size": 543744,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/cimguidx9_v1_72.dll"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/cimguidx9_v1_72.dll"
             },
             "akacross/mimgui/v1_72/dx9.lua": {
                 "sha256": "0d47162bafd30919579a48e02d64821939e72aa16ec3a938f350f6171814778a",
                 "size": 8122,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/dx9.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/dx9.lua"
             },
             "akacross/mimgui/v1_72/imgui.lua": {
                 "sha256": "9e0a6ef9677cda94cdea992aa57bdf80b772d587e2ec818cbd0d1450f1752b3a",
                 "size": 103888,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/imgui.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/imgui.lua"
             },
             "akacross/mimgui/v1_72/init.lua": {
-                "sha256": "a1efab5b69cd47c692124123ad85ca8e2f644b15eb37607621ed115e662e95b7",
-                "size": 18980,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/init.lua",
-                "version": "1.7.8"
+                "sha256": "f7f7a3b48a2a64bbfa872f9e184aff503b9aa56bfa4c852611a998e30171fa9b",
+                "size": 19725,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/init.lua",
+                "version": "1.7.9"
             },
             "akacross/mimgui/v1_72/win32.lua": {
                 "sha256": "90a3e731b1df60d2022c6935631553b2424aa28ae45b84797c62d5119df95bee",
                 "size": 2276,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_72/win32.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_72/win32.lua"
             },
             "akacross/mimgui/v1_92_8/LICENSE": {
                 "sha256": "20e74a8bc789b7411ce084e2f5740c075c27f1d700840b931bb5838defa1b23d",
                 "size": 1092,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/LICENSE"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/LICENSE"
             },
             "akacross/mimgui/v1_92_8/cdefs.lua": {
                 "sha256": "e5c7d970c414d41c46a8e5eeda9ca410b6b507e87f3a2f8ee4659a6b092a00e7",
                 "size": 275820,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/cdefs.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/cdefs.lua"
             },
             "akacross/mimgui/v1_92_8/cimguidx9_v1_92_8.dll": {
                 "sha256": "55ea1397cd638b384ef9fcf07c82703a6b9f49ba7cfa63c5f4672661cb018c89",
                 "size": 1013248,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/cimguidx9_v1_92_8.dll"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/cimguidx9_v1_92_8.dll"
             },
             "akacross/mimgui/v1_92_8/dx9.lua": {
                 "sha256": "0a5f20a2092d99da0c625c7bb288e7e48c7a68be39404cc4b3af1c3b2ce94a51",
                 "size": 6579,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/dx9.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/dx9.lua"
             },
             "akacross/mimgui/v1_92_8/imgui.lua": {
                 "sha256": "dc46e7435f141058592af5bc352f4028d8b7401d9eabe1e4a8bfbabaa388a0b5",
                 "size": 253594,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/imgui.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/imgui.lua"
             },
             "akacross/mimgui/v1_92_8/init.lua": {
-                "sha256": "43a35386006ae3a06554bb4eb0daa486ed3ed35c936a56afff04b0e17d75e536",
-                "size": 25338,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/init.lua",
-                "version": "1.92.8.6"
+                "sha256": "a2342ceb6fc1fcbdd9a5ee3a751e8d2ae8d5800b134e8a024dec424878aeb5f2",
+                "size": 25455,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/init.lua",
+                "version": "1.92.8.7"
             },
             "akacross/mimgui/v1_92_8/win32.lua": {
                 "sha256": "90a3e731b1df60d2022c6935631553b2424aa28ae45b84797c62d5119df95bee",
                 "size": 2276,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/mimgui/v1_92_8/win32.lua"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/mimgui/v1_92_8/win32.lua"
             },
             "akacross/notifications.dds": {
                 "sha256": "38bae49eab322647206ed1838605604be8bf88e24cbceb8b606834494d01fef9",
                 "size": 87536,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/notifications.dds"
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/notifications.dds"
             },
             "akacross/notifications.lua": {
                 "sha256": "f705aec0ef1c9c70e205b79e29df676e4625892b50b801347fe538c7381bae16",
                 "size": 24960,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/notifications.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/notifications.lua",
                 "version": "2.1.1"
             },
             "akacross/omp_browser.lua": {
                 "sha256": "486bdfa25a3aef005a4684221cc235364d89b514156664317f2cd7ed79c125fd",
                 "size": 5272,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/omp_browser.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/omp_browser.lua",
                 "version": "0.1.2"
             },
             "akacross/overlay_client.lua": {
-                "sha256": "b6fe7663a57cc486a6368c70c7df0ce123a19d8d828bd250c71256a44130a7e4",
-                "size": 13443,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/overlay_client.lua",
-                "version": "0.2.0"
+                "sha256": "4beee46012318dbe77c7ffb85dd49eb1c281e3686484c3652bafcf4ad88352e2",
+                "size": 15260,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/overlay_client.lua",
+                "version": "0.2.2"
             },
             "akacross/overlay_host.lua": {
-                "sha256": "c7c2936fc84df3a7879b041959215bf7b143bb1db693a13475c76349f0df47a0",
-                "size": 25542,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/overlay_host.lua",
-                "version": "0.7.0"
+                "sha256": "cf1ec8c90d65a19fdc6b45040f17444ac43b69bc92dc02f9f1e2f2e9501b43ed",
+                "size": 30458,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/overlay_host.lua",
+                "version": "0.8.0"
             },
             "akacross/overlay_painter.lua": {
-                "sha256": "334c12362778346c0d145bba5b4afff53e1734529bab3b26eeb5ca7731e1700b",
-                "size": 7041,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/overlay_painter.lua",
-                "version": "0.4.0"
+                "sha256": "2f2d57562b8fb4d07b644c2f1e22ceb98bee91df355a4d0b28e37c2f77725bb4",
+                "size": 7699,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/overlay_painter.lua",
+                "version": "0.5.0"
             },
             "akacross/overlay_queue.lua": {
                 "sha256": "4ab814444b29900364ee5d2caa2ecd22fa43705edfbe2d831fb111ebe362443f",
                 "size": 11950,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/overlay_queue.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/overlay_queue.lua",
                 "version": "0.4.0"
             },
             "akacross/overlay_toasts.lua": {
                 "sha256": "065148a06df0d41788cba71a93856245661ebc7b159c7e2e03e91821c0ccbfe8",
                 "size": 2897,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/overlay_toasts.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/overlay_toasts.lua",
                 "version": "0.1.1"
             },
             "akacross/overlay_windows.lua": {
                 "sha256": "69472dca97d768daa0342dcfd251ef43cc94fe6792d0d6fe13f68ad1bf839bc5",
                 "size": 7205,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/overlay_windows.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/overlay_windows.lua",
                 "version": "0.1.3"
             },
             "akacross/pad.lua": {
                 "sha256": "29bfc0a51fa9eee979958b68b43b7a5813522224ca70edc515824b529433fece",
                 "size": 20479,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/pad.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/pad.lua",
                 "version": "0.4.2"
             },
             "akacross/perf.lua": {
                 "sha256": "338ebd028ef5614e67dacf5b169dc3886b14a5d82d79157fddc0e960dea4462e",
                 "size": 19402,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/perf.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/perf.lua",
                 "version": "0.2.4"
             },
             "akacross/perf_host.lua": {
                 "sha256": "b9c8ff18fd6589f630fe530c949c79efe8e6c3d1d54f75ed60ad34cf85ddba2a",
                 "size": 20685,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/perf_host.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/perf_host.lua",
                 "version": "0.5.0"
             },
             "akacross/render.lua": {
-                "sha256": "1f379e6546ddec9d3799018d47322a70946cc463e12e90443df8182fb099b823",
-                "size": 11018,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/render.lua",
-                "version": "0.4.2"
+                "sha256": "3dcf74fc13a27782da79b4c45012357e7d77d58d92b3b135b057952bf3e54707",
+                "size": 11126,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/render.lua",
+                "version": "0.4.3"
             },
             "akacross/scale.lua": {
                 "sha256": "00eb779b50e7e83ee9f106123d0403a67e3fbf47821e18d2a0c2807d38fe5523",
                 "size": 6181,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/scale.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/scale.lua",
                 "version": "0.1.4"
             },
             "akacross/style.lua": {
                 "sha256": "3cde03ba1fa30a3876cd60f0f4065e668db61a1a7a516fa6c866389e547a3bb2",
                 "size": 21672,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/style.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/style.lua",
                 "version": "0.10.3"
             },
             "akacross/ui.lua": {
                 "sha256": "91b8e2c9c2c5417091239ee460d04fba6a86044568470bcf04be7d4a0c660760",
                 "size": 8154,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/ui.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/ui.lua",
                 "version": "0.3.3"
             },
             "akacross/update_ui.lua": {
                 "sha256": "6f23b8eb4ea96f82f14bfefe63d9d41af35f483748e0b5d7539e7e9fe02dda74",
                 "size": 25694,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/update_ui.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/update_ui.lua",
                 "version": "0.2.0"
             },
             "akacross/updater.lua": {
                 "sha256": "38a8bbcd0d3d2e08adc8218487823ef1514c75855dd98376c0648dc3a2aac464",
                 "size": 46971,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/updater.lua",
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/updater.lua",
                 "version": "0.4.0"
             },
+            "akacross/urp_menu.lua": {
+                "sha256": "6cc72f4d474181e00df56f0f0ad50198a6b69ec4c113f2f3858cc866bdb6b5c5",
+                "size": 3354,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/urp_menu.lua",
+                "version": "0.2.0"
+            },
             "akacross/window.lua": {
-                "sha256": "2a2c238e5fd5e63fee4d90fa3fb873bdd1d9fa0f864f0a3f6902e5d918325b6b",
-                "size": 58891,
-                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.0/lib/akacross/window.lua",
-                "version": "0.10.5"
+                "sha256": "584b6fc11ec36ac6d48318797c1a785c2fc6491568e5048263673939eff6e140",
+                "size": 58963,
+                "url": "https://gitlab.com/akacross/runtime/-/raw/v1.0.2/lib/akacross/window.lua",
+                "version": "0.10.7"
             },
             "driving/changelog.json": {
-                "sha256": "85c03db6b975ec100741ce8220a1c34cc8a33e8bbd6579d7f4bd5c070d910279",
-                "size": 3611,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/changelog.json",
-                "version": "0.1.13"
+                "sha256": "b877b0dd957970a58dab646fa9d0081c5918daa3fef8616e4bf0572042b4c74d",
+                "size": 3926,
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.14/lib/driving/changelog.json",
+                "version": "0.1.14"
             },
             "driving/gearbox.lua": {
                 "sha256": "8aafc9917856c7371df7db485c8a24271f748aa2094f69a83c9f2485a9ca2899",
                 "size": 28467,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/gearbox.lua",
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.14/lib/driving/gearbox.lua",
                 "version": "0.5.0"
             },
             "driving/settings.lua": {
                 "sha256": "eb9f1b14edd7484d7350a31aab45cf80c3cacd9dc113f175f779f3e7cdd119fd",
                 "size": 11060,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/settings.lua",
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.14/lib/driving/settings.lua",
                 "version": "0.2.5"
             },
             "driving/speedo.lua": {
                 "sha256": "479eb6307a5c3dd405ec4488f22b7c1776d0827f4bc82d7b45bd83259c382e77",
                 "size": 16149,
-                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.13/lib/driving/speedo.lua",
+                "url": "https://gitlab.com/akacross/driving/-/raw/v0.1.14/lib/driving/speedo.lua",
                 "version": "0.3.3"
             }
         },
@@ -392,24 +409,26 @@
         "requires": {
             "akacross/app.lua": ">=0.3.5",
             "akacross/carbJsonConfig.lua": ">=0.1.3",
-            "akacross/changelog.json": ">=1.0.0",
+            "akacross/changelog.json": ">=1.0.2",
             "akacross/claims.lua": ">=0.3.1",
             "akacross/colors.lua": ">=0.1.5",
             "akacross/commands.lua": ">=0.2.1",
             "akacross/config.lua": ">=0.5.1",
+            "akacross/core.dll": "",
+            "akacross/core.lua": ">=0.1.0",
             "akacross/cursor.lua": ">=0.2.12",
-            "akacross/deps.lua": ">=0.11.0",
-            "akacross/draw.lua": ">=0.5.1",
-            "akacross/draw_imgui.lua": ">=0.3.6",
+            "akacross/deps.lua": ">=0.11.1",
+            "akacross/draw.lua": ">=0.5.3",
+            "akacross/draw_imgui.lua": ">=0.3.7",
             "akacross/font_atlas.lua": ">=0.2.2",
             "akacross/fonts.lua": ">=0.1.4",
-            "akacross/functions.lua": ">=0.2.4",
+            "akacross/functions.lua": ">=0.2.5",
             "akacross/hash.lua": ">=0.1.2",
             "akacross/hotkeys.lua": ">=0.2.3",
             "akacross/imgui_funcs.lua": ">=0.2.6",
             "akacross/interface.lua": ">=0.2.1",
             "akacross/keybinds.lua": ">=0.4.2",
-            "akacross/log.lua": ">=0.3.1",
+            "akacross/log.lua": ">=0.4.0",
             "akacross/mimgui/README.md": ">=1.7.2",
             "akacross/mimgui/SOURCES.json": "",
             "akacross/mimgui/compat72.lua": ">=0.3.1",
@@ -435,29 +454,30 @@
             "akacross/notifications.dds": "",
             "akacross/notifications.lua": ">=2.1.1",
             "akacross/omp_browser.lua": ">=0.1.2",
-            "akacross/overlay_client.lua": ">=0.2.0",
-            "akacross/overlay_host.lua": ">=0.7.0",
-            "akacross/overlay_painter.lua": ">=0.4.0",
+            "akacross/overlay_client.lua": ">=0.2.2",
+            "akacross/overlay_host.lua": ">=0.8.0",
+            "akacross/overlay_painter.lua": ">=0.5.0",
             "akacross/overlay_queue.lua": ">=0.4.0",
             "akacross/overlay_toasts.lua": ">=0.1.1",
             "akacross/overlay_windows.lua": ">=0.1.3",
             "akacross/pad.lua": ">=0.4.2",
             "akacross/perf.lua": ">=0.2.4",
             "akacross/perf_host.lua": ">=0.5.0",
-            "akacross/render.lua": ">=0.4.2",
+            "akacross/render.lua": ">=0.4.3",
             "akacross/scale.lua": ">=0.1.4",
             "akacross/style.lua": ">=0.10.3",
             "akacross/ui.lua": ">=0.3.3",
             "akacross/update_ui.lua": ">=0.2.0",
             "akacross/updater.lua": ">=0.4.0",
-            "akacross/window.lua": ">=0.10.5",
-            "driving/changelog.json": ">=0.1.13",
+            "akacross/urp_menu.lua": ">=0.2.0",
+            "akacross/window.lua": ">=0.10.7",
+            "driving/changelog.json": ">=0.1.14",
             "driving/gearbox.lua": ">=0.5.0",
             "driving/settings.lua": ">=0.2.5",
             "driving/speedo.lua": ">=0.3.3"
         },
         "revision": 1,
         "schema": 1,
-        "version": "0.1.13"
+        "version": "0.1.14"
     }
 }

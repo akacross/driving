@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.13")
+script_version("0.1.14")
 script_authors("akacross")
 script_url("https://gitlab.com/akacross/driving")
 
@@ -428,13 +428,23 @@ local function placingSpeedo()
     return Windows.states.Settings[0] or windowM.editing()
 end
 
+-- fastmap's overlay guard: up with chat or a dialog open, hidden behind the
+-- scoreboard and the pause menu, with the chat display off and while F10 is down.
+local function overlaysAllowed()
+    return isSampAvailable()
+        and checkChatDialogScoreboardConsolePause(false, false, true, false, true)
+        and sampGetChatDisplayMode() > 0
+        and not isKeyDown(VK_F10)
+end
+
 windows:add('Speedometer', {
     -- 60 Hz, or the monitor's rate with Match Refresh Rate (on 144 Hz a 60 Hz
     -- needle steps against the world); the overlay host holds it in between
     refresh = function() return Speedo.MatchRefresh[0] and windowM.displayHz() or 60 end,
     open = Windows.states.Speedometer,
     conditions = function()
-        return claimSet:owns('speedo.render') and (speedoM.shouldRender() or placingSpeedo())
+        return claimSet:owns('speedo.render') and overlaysAllowed()
+            and (speedoM.shouldRender() or placingSpeedo())
     end,
     pos = Windows.positions.Speedometer,
     pivot = Speedo.Pivot,

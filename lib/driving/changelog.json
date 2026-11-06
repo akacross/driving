@@ -1,6 +1,12 @@
 {
     "entries": [
         {
+            "version": "0.1.14",
+            "changes": [
+                "The speedometer hides with the rest of the overlays: behind the scoreboard and open.mp's server browser, with the chat display switched off, and while F10 is held for a screenshot, as fastmap's map does."
+            ]
+        },
+        {
             "version": "0.1.13",
             "changes": [
                 "The speed reads 0 when the car is standing still, instead of 1 from the physics' tiny residual movement.",
