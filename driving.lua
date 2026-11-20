@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.14")
+script_version("0.1.15")
 script_authors("akacross")
 script_url("https://gitlab.com/akacross/driving")
 
@@ -667,7 +667,7 @@ local keyFunctions = {
 -- also shift up.
 function onWindowMessage(msg, wparam, lparam)
     -- an armed rebind takes the key first (Escape cancels the rebind)
-    if bindSet:message(msg, wparam) then return end
+    if bindSet:message(msg, wparam, lparam) then return end
     -- Escape closes the focused menu instead of opening the game's pause screen.
     if windowM.escapeKey(msg, wparam, lparam) then return end
 end

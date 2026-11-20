@@ -1,6 +1,12 @@
 {
     "entries": [
         {
+            "version": "0.1.15",
+            "changes": [
+                "Left and right Shift, Ctrl and Alt are separate keys: a bind set on one side no longer fires on the other."
+            ]
+        },
+        {
             "version": "0.1.14",
             "changes": [
                 "The speedometer hides with the rest of the overlays: behind the scoreboard and open.mp's server browser, with the chat display switched off, and while F10 is held for a screenshot, as fastmap's map does."
