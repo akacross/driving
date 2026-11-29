@@ -10,7 +10,7 @@
     manual box and the stock automatic alike. `Speedo` is the entry's global.
 ]]
 
-local M = { _VERSION = '0.3.3' }
+local M = { _VERSION = '0.3.4' }
 
 local imgui = require('akacross.mimgui')
 local gearboxM = require('driving.gearbox') -- leaf (ffi + game.keys): safe to top-require
@@ -49,7 +49,7 @@ local function u32(colour, alpha, brightness)
     colScratch.y = colour.y * brightness
     colScratch.z = colour.z * brightness
     colScratch.w = alpha or colour.w
-    return imgui.GetColorU32Vec4(colScratch)
+    return imgui.GetColorU32_Vec4(colScratch)
 end
 
 local function lerp(a, b, t) return a + (b - a) * t end
@@ -67,7 +67,7 @@ local function u32Mix(from, to, t, alpha)
     colScratch.y = lerp(from.y, to.y, t)
     colScratch.z = lerp(from.z, to.z, t)
     colScratch.w = alpha or lerp(from.w, to.w, t)
-    return imgui.GetColorU32Vec4(colScratch)
+    return imgui.GetColorU32_Vec4(colScratch)
 end
 
 --- Draws `text` centred on (x, y) at `px` pixels. A baked face looks clean
@@ -101,11 +101,11 @@ local function drawArcs(drawList, cx, cy, radius, u, rpm, redline)
 
     -- Unlit track, then the redline stretch over it in a dim red.
     drawList:PathArcTo(V(pA, cx, cy), radius, ARC_START, ARC_END, 72)
-    drawList:PathStroke(track, false, 9.0 * u)
+    drawList:PathStroke(track, 9.0 * u)
 
     drawList:PathArcTo(V(pA, cx, cy), radius,
         ARC_START + (ARC_END - ARC_START) * redline, ARC_END, 24)
-    drawList:PathStroke(u32(Speedo.RedlineColor, 0.30), false, 9.0 * u)
+    drawList:PathStroke(u32(Speedo.RedlineColor, 0.30), 9.0 * u)
 
     if rpm <= 0.001 then
         return
@@ -119,14 +119,14 @@ local function drawArcs(drawList, cx, cy, radius, u, rpm, redline)
     local over = rpm > redline
 
     drawList:PathArcTo(V(pA, cx, cy), radius, ARC_START, lit, 72)
-    drawList:PathStroke(u32(over and Speedo.RedlineColor or Speedo.AccentColor, 0.22), false, 20.0 * u)
+    drawList:PathStroke(u32(over and Speedo.RedlineColor or Speedo.AccentColor, 0.22), 20.0 * u)
 
     drawList:PathArcTo(V(pA, cx, cy), radius, ARC_START, over and red or lit, 72)
-    drawList:PathStroke(u32(Speedo.AccentColor, 1.0), false, 9.0 * u)
+    drawList:PathStroke(u32(Speedo.AccentColor, 1.0), 9.0 * u)
 
     if over then
         drawList:PathArcTo(V(pA, cx, cy), radius, red, lit, 24)
-        drawList:PathStroke(u32(Speedo.RedlineColor, 1.0), false, 9.0 * u)
+        drawList:PathStroke(u32(Speedo.RedlineColor, 1.0), 9.0 * u)
     end
 end
 

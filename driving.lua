@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.15")
+script_version("0.1.16")
 script_authors("akacross")
 script_url("https://gitlab.com/akacross/driving")
 
@@ -569,7 +569,7 @@ windows:add('Driving Settings', {
 
         if imgui.BeginTabBar("##drvTabs") then
             if imgui.BeginTabItem("Transmission") then
-                if imgui.BeginChild("##drvGbxBody", bodySize(), false) then
+                if imgui.BeginChild("##drvGbxBody", bodySize()) then
                     settingsM.renderTransmission()
                 end
                 imgui.EndChild()
@@ -577,14 +577,14 @@ windows:add('Driving Settings', {
             end
             -- Next to Transmission: the needle is shaped from the gearbox's revs.
             if imgui.BeginTabItem("Rev Needle") then
-                if imgui.BeginChild("##drvRevBody", bodySize(), false) then
+                if imgui.BeginChild("##drvRevBody", bodySize()) then
                     settingsM.renderRevNeedle()
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
             end
             if imgui.BeginTabItem("Speedometer") then
-                if imgui.BeginChild("##drvSpdBody", bodySize(), false) then
+                if imgui.BeginChild("##drvSpdBody", bodySize()) then
                     settingsM.renderSpeedo()
                 end
                 imgui.EndChild()
@@ -592,21 +592,21 @@ windows:add('Driving Settings', {
             end
             -- Appearance sits next to Speedometer: they are set up together
             if imgui.BeginTabItem("Appearance") then
-                if imgui.BeginChild("##drvLookBody", bodySize(), false) then
+                if imgui.BeginChild("##drvLookBody", bodySize()) then
                     settingsM.renderAppearance()
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
             end
             if imgui.BeginTabItem("Keybinds") then
-                if imgui.BeginChild("##drvBindBody", bodySize(), false) then
+                if imgui.BeginChild("##drvBindBody", bodySize()) then
                     bindSet:render()
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
             end
             if imgui.BeginTabItem("Interface") then
-                if imgui.BeginChild("##drvUiBody", bodySize(), false) then
+                if imgui.BeginChild("##drvUiBody", bodySize()) then
                     settingsM.renderInterface()
                     updateUiM.section(release)
                 end

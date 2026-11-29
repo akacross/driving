@@ -4,7 +4,7 @@
     globals, read at call time.
 ]]
 
-local M = { _VERSION = '0.2.5' }
+local M = { _VERSION = '0.2.6' }
 
 local imgui = require('akacross.mimgui')
 local scaleM = require('akacross.scale')
@@ -148,7 +148,7 @@ function M.renderSpeedo()
     checkbox("Match Refresh Rate", "SpeedoMatchRefresh", Speedo.MatchRefresh,
         "Redraw the gauge at your monitor's refresh rate instead of 60 times a second.\n"
         .. "Smoother needle on a 120 or 144 Hz screen, for a little frame time.\nNo difference on a 60 Hz screen.")
-    imgui.ComboStr("##SpeedoUnits", Speedo.Units, "KM/H\0MPH\0\0")
+    imgui.Combo_Str("##SpeedoUnits", Speedo.Units, "KM/H\0MPH\0\0")
     imgui_funcs.CustomTooltip("Units on the readout.")
     style.labelled("Speed scale")
     imgui.SliderFloat("##SpeedoFactor", Speedo.SpeedFactor, 2.0, 8.0, "%.2f")

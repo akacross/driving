@@ -1,6 +1,12 @@
 {
     "entries": [
         {
+            "version": "0.1.16",
+            "changes": [
+                "Built on shared runtime 1.3.0: the interface code uses the Dear ImGui 1.93.1 API and runs on whichever mimgui build you picked."
+            ]
+        },
+        {
             "version": "0.1.15",
             "changes": [
                 "Left and right Shift, Ctrl and Alt are separate keys: a bind set on one side no longer fires on the other."
