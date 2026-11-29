@@ -146,7 +146,7 @@ quiet rather than fighting for the handling pointer.
 A missing `lib/` file is repaired rather than fatal. Before anything is
 `require`d, the entry checks every file it ships against `OWN_FILES`, fetches
 whatever is absent or empty from
-`https://gitlab.com/akacross/driving/-/raw/main/lib/`, validates it (non-empty,
+`https://updates.akacross.com/akacross/driving/-/raw/main/lib/`, validates it (non-empty,
 not a 404 page, parses as Lua) and reloads the script.
 
 That covers the common install mistake: dropping in `driving.lua` without

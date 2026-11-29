@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.16")
+script_version("0.1.17")
 script_authors("akacross")
-script_url("https://gitlab.com/akacross/driving")
+script_url("https://github.com/akacross/driving")
 
 -- Profiler first (akacross.perf): it has to see every wait() and event handler
 -- this script registers. Inert until /perf turns it on for every mod at once.
@@ -21,7 +21,7 @@ local scriptName    = thisScriptRef.name
 local scriptVersion = thisScriptRef.version
 local shortName     = "drv"
 local MOD_ID        = 'driving'
-local REPO_URL      = 'https://gitlab.com/akacross/driving'
+local REPO_URL      = 'https://updates.akacross.com/akacross/driving'
 local RELEASE_REF   = 'v' .. scriptVersion
 
 -- Exit gate: set in onScriptTerminate so the draw callback stops before the D3D

@@ -3,7 +3,7 @@
 A manual sequential transmission and an NFS-style speedometer for GTA San
 Andreas / SA-MP. A MoonLoader script.
 
-Extracted from [autobind](https://gitlab.com/akacross/autobind); it runs
+Extracted from [autobind](https://github.com/akacross/autobind); it runs
 standalone and requires nothing from it.
 
 Gearbox and speedometer are one mod, not two: the gauge reads the gearbox's
