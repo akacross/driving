@@ -28,7 +28,7 @@
     All memory access is gated on MOONDEV (no game process headless).
 ]]
 
-local M = { _VERSION = '0.5.0' }
+local M = { _VERSION = '0.5.1' }
 
 local ffi = require('ffi')
 local bit = require('bit')
@@ -136,6 +136,10 @@ local GEAR_REVERSE, GEAR_NEUTRAL = -1, 0
 local cloneBuffer   = ffi.new("uint8_t[?]", HANDLING_SIZE)
 local clonePtr      = tonumber(ffi.cast("uintptr_t", cloneBuffer))
 local cloneTrans    = ffi.cast("ab_cTransmission*", ffi.cast("uint8_t*", cloneBuffer) + HANDLING_TRANS)
+-- Pointer ctypes parsed once: enforce() casts these every frame in a vehicle
+-- (a string ctype is parsed on each call).
+local CT = {u8 = ffi.typeof("uint8_t*"), u32 = ffi.typeof("uint32_t*"),
+            f32 = ffi.typeof("float*"), trans = ffi.typeof("ab_cTransmission*")}
 
 local patchedVehPtr = nil   -- CVehicle* we repointed, nil when nothing is patched
 local patchedVehHandle = nil-- ...and its script handle, so restore() can pool-check it
@@ -447,7 +451,7 @@ local function enforce()
             gear = gearForSpeed(speedInGearUnits(car))
             shiftAt = -1
         end
-    elseif tonumber(ffi.cast("uint32_t*", vehPtr + VEH_HANDLING)[0]) ~= clonePtr then
+    elseif tonumber(ffi.cast(CT.u32, vehPtr + VEH_HANDLING)[0]) ~= clonePtr then
         -- SetModelIndex handed it a fresh block; re-clone from that one.
         patchedVehPtr, patchedVehHandle, originalHandling = nil, nil, nil
         if takeOver(car, vehPtr) then
@@ -458,7 +462,7 @@ local function enforce()
     local manual = patchedVehPtr == vehPtr
     local speedMs = getCarSpeed(car)          -- m/s, unsigned
     local vel = speedMs / UNITS_PER_MS        -- per-frame units: the gear table's own unit
-    local gasPedal = ffi.cast("float*", vehPtr + VEH_GAS_PEDAL)[0]
+    local gasPedal = ffi.cast(CT.f32, vehPtr + VEH_GAS_PEDAL)[0]
     -- CVehicle::vehicleFlags.bEngineOn (bit 4); SA-MP's SetVehicleParamsEx sets it
     local engineOn = isCarEngineOn(car)
     local now = os.clock()
@@ -473,9 +477,9 @@ local function enforce()
         local disengaged = clutch or shifting or gear == GEAR_NEUTRAL
 
         applyGearTable(hwGear, disengaged)
-        ffi.cast("uint8_t*", vehPtr + VEH_CURRENT_GEAR)[0] = hwGear
+        ffi.cast(CT.u8, vehPtr + VEH_CURRENT_GEAR)[0] = hwGear
         -- with the code patch: while armed the flag must be up for the one nod
-        local flags = ffi.cast("uint32_t*", vehPtr + VEH_FLAGS)
+        local flags = ffi.cast(CT.u32, vehPtr + VEH_FLAGS)
         if nodPending then
             flags[0] = bit.bor(flags[0], FLAG_AUDIO_CHANGING_GEAR)
             nodPending = false
@@ -497,11 +501,11 @@ local function enforce()
         state.maxSpeedRaw = cloneTrans.m_MaxVelocity * UNITS_PER_MS
     else
         -- stock automatic: the game's gear, needle from the live handling block
-        local handlingPtr = tonumber(ffi.cast("uint32_t*", vehPtr + VEH_HANDLING)[0])
-        hwGear = ffi.cast("uint8_t*", vehPtr + VEH_CURRENT_GEAR)[0]
+        local handlingPtr = tonumber(ffi.cast(CT.u32, vehPtr + VEH_HANDLING)[0])
+        hwGear = ffi.cast(CT.u8, vehPtr + VEH_CURRENT_GEAR)[0]
         state.clutch, state.shifting = false, false
         if handlingPtr ~= 0 then
-            local t = ffi.cast("ab_cTransmission*", handlingPtr + HANDLING_TRANS)
+            local t = ffi.cast(CT.trans, handlingPtr + HANDLING_TRANS)
             numGears = t.m_nNumberOfGears
             hwGear = clamp(hwGear, 0, 5)
             -- the same model, with the ratio from the live block (the pristine

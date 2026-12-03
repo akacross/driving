@@ -10,11 +10,24 @@
     manual box and the stock automatic alike. `Speedo` is the entry's global.
 ]]
 
-local M = { _VERSION = '0.3.4' }
+local M = { _VERSION = '0.3.5' }
 
 local imgui = require('akacross.mimgui')
 local gearboxM = require('driving.gearbox') -- leaf (ffi + game.keys): safe to top-require
 local scaleM = require('akacross.scale')  -- leaf (mimgui only): same
+-- Label sizes memoised per face, px and string (every label was measured,
+-- an ImVec2 each, every frame); dropped with the fonts on a scale rebuild.
+local okTextsize, textsizeM = pcall(require, 'akacross.textsize')
+if not okTextsize or type(textsizeM) ~= 'table' then
+    textsizeM = {
+        size = function(font, px, text)
+            local m = font:CalcTextSizeA(px, 9999.0, 0.0, text)
+            return m.x, m.y
+        end,
+        flush = function() end,
+    }
+end
+scaleM.onRebuild(textsizeM.flush)
 
 -- Design-space geometry, as fractions of the widget width (Speedo.Size drives
 -- it all).
@@ -35,6 +48,7 @@ local SHIFT_LIGHTS = 6
 -- Scratch vectors, one per argument slot (sharing a slot within one call aliases).
 local pA, pB, pC = imgui.ImVec2(0, 0), imgui.ImVec2(0, 0), imgui.ImVec2(0, 0)
 local colScratch = imgui.ImVec4(0, 0, 0, 0)
+local winSize = imgui.ImVec2(0, 0)   -- renderSpeedo's window size, its own slot
 
 local function V(v, x, y)
     v.x, v.y = x, y
@@ -75,10 +89,14 @@ end
 --- 44px digits and `speedoSmall` for the 11px and 10px labels; on a whole pixel,
 --- or every glyph is filtered between two and small text blurs.
 local function centredText(drawList, font, px, x, y, colour, text)
-    local size = font:CalcTextSizeA(px, 9999.0, 0.0, text)
+    local w, h = textsizeM.size(font, px, text)
     drawList:AddTextFontPtr(font, px,
-        V(pA, math.floor(x - size.x * 0.5 + 0.5), math.floor(y - size.y * 0.5 + 0.5)), colour, text)
+        V(pA, math.floor(x - w * 0.5 + 0.5), math.floor(y - h * 0.5 + 0.5)), colour, text)
 end
+
+-- The scale's numbers, made once (tostring per major tick per frame before).
+local SCALE_LABELS = {}
+for i = 0, RPM_MAX_MARK * 2 do SCALE_LABELS[i] = tostring(math.floor(i / 2)) end
 
 --- Point on the gauge circle at sweep fraction `t` (0 = left stop, 1 = right).
 local function arcPoint(cx, cy, radius, t)
@@ -149,7 +167,7 @@ local function drawScale(drawList, small, cx, cy, radius, u, redline)
         if major and Speedo.ShowRpmScale[0] then
             local lx, ly = arcPoint(cx, cy, radius - 27.0 * u, t)
             centredText(drawList, small, 11.0 * u, lx, ly,
-                t >= redline and redCol or textCol, tostring(math.floor(i / 2)))
+                t >= redline and redCol or textCol, SCALE_LABELS[i])
         end
     end
 end
@@ -297,7 +315,9 @@ local function renderSpeedo(sample)
         st = sampleState
     end
     local drawList = imgui.GetWindowDrawList()
-    local pos, size = imgui.GetWindowPos(), imgui.GetWindowSize()
+    local pos = imgui.GetWindowPos()
+    -- the size as numbers in a scratch (GetWindowSize made an ImVec2 a frame)
+    local size = V(winSize, imgui.GetWindowWidth(), imgui.GetWindowHeight())
     -- the gauge's own faces, falling back to the UI face (only costs sharpness)
     local font = (fontData.speedo and fontData.speedo.ptr) or fontData.x2large.ptr
     if not font then
@@ -349,16 +369,16 @@ local function renderSpeedo(sample)
         local left = pos.x + 6.0 * u
         local roomFor = (pos.x + size.x * 0.16 - 4.0 * u) - left - 2 * padX
         local px = 10.0 * u
-        local sizeT = small:CalcTextSizeA(px, 9999.0, 0.0, badgeText)
-        if sizeT.x > roomFor and roomFor > 0 then
-            px = px * roomFor / sizeT.x
-            sizeT = small:CalcTextSizeA(px, 9999.0, 0.0, badgeText)
+        local sizeX, sizeY = textsizeM.size(small, px, badgeText)
+        if sizeX > roomFor and roomFor > 0 then
+            px = px * roomFor / sizeX
+            sizeX, sizeY = textsizeM.size(small, px, badgeText)
         end
         local by = pos.y + 15.0 * u
-        local right = left + sizeT.x + 2 * padX
+        local right = left + sizeX + 2 * padX
         local bx = (left + right) * 0.5
-        local top = by - sizeT.y * 0.5 - padY
-        local bottom = by + sizeT.y * 0.5 + padY
+        local top = by - sizeY * 0.5 - padY
+        local bottom = by + sizeY * 0.5 + padY
 
         local mouse = imgui.GetMousePos()
         local hovered = mouse.x >= left and mouse.x <= right and mouse.y >= top and mouse.y <= bottom
