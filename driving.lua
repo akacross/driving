@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.18")
+script_version("0.1.19")
 script_authors("akacross")
 script_url("https://github.com/akacross/driving")
 
@@ -545,6 +545,22 @@ local CARD = {
 --- Height for a tab body (akacross.style).
 local bodySize = styleM.tabBodySize
 
+-- Save / Reset to defaults / Close (akacross.style).
+local settingsFooter = styleM.footer{
+    save = function()
+        cfg:save()
+        notification.Notification(scriptName, "Settings saved.", "success", 5.0)
+    end,
+    reset = function()
+        cfg:reset()
+        bindSet:reset()   -- cjc cannot reset binds; the set restores its own
+        settingsM.resync()
+        app:requestScale()
+        notification.Notification(scriptName, "Settings reset to defaults.", "warn", 6.0)
+    end,
+    close = function() Windows.states.Settings[0] = false end,
+}
+
 windows:add('Driving Settings', {
     open = Windows.states.Settings,
     pos = Windows.positions.Settings,
@@ -608,7 +624,13 @@ windows:add('Driving Settings', {
             if imgui.BeginTabItem("Interface") then
                 if imgui.BeginChild("##drvUiBody", bodySize()) then
                     settingsM.renderInterface()
-                    updateUiM.section(release)
+                end
+                imgui.EndChild()
+                imgui.EndTabItem()
+            end
+            if imgui.BeginTabItem("Updates") then
+                if imgui.BeginChild("##drvUpdBody", bodySize()) then
+                    updateUiM.tab(release)
                 end
                 imgui.EndChild()
                 imgui.EndTabItem()
@@ -616,22 +638,7 @@ windows:add('Driving Settings', {
             imgui.EndTabBar()
         end
 
-        -- Footer outside every child, so it cannot be scrolled away from.
-        imgui.Separator()
-        if imgui.Button("Save") then
-            cfg:save()
-            notification.Notification(scriptName, "Settings saved.", "success", 5.0)
-        end
-        imgui.SameLine()
-        if imgui.Button("Reset to defaults") then
-            cfg:reset()
-            bindSet:reset()   -- cjc cannot reset binds; the set restores its own
-            settingsM.resync()
-            app:requestScale()
-            notification.Notification(scriptName, "Settings reset to defaults.", "warn", 6.0)
-        end
-        imgui.SameLine()
-        if imgui.Button("Close") then Windows.states.Settings[0] = false end
+        settingsFooter()
     end,
 })
 

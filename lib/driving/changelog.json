@@ -1,6 +1,14 @@
 {
     "entries": [
         {
+            "version": "0.1.19",
+            "changes": [
+                "Checking for updates, the beta channel and the shared runtime have an Updates tab of their own, apart from the interface settings. It also says when the mod runs on an older copy of the shared runtime until it updates.",
+                "The Save, Reset to defaults and Close buttons under the settings come from the shared runtime, the same row every mod uses.",
+                "Built on shared runtime 1.4.4."
+            ]
+        },
+        {
             "version": "0.1.18",
             "changes": [
                 "The speedometer and gearbox build far less garbage each frame, so there are fewer short stutters.",
