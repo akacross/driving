@@ -140,7 +140,9 @@ local function bootstrapDeps()
     fetch(url, path, function(file) return loadfile(file) ~= nil end)
     return true
 end
-if bootstrapDeps() then
+-- 64-bit (ReSAMP's MoonLoader): the releases it would fetch are 32-bit, and deps.lua is
+-- installed in lib64. bootstrapDeps itself stays the shared copy (entry_check).
+if not (jit and jit.arch == 'x64') and bootstrapDeps() then
     function main() wait(-1) end
     return
 end
