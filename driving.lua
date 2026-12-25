@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 script_name("driving")
 script_description("Manual sequential transmission and an NFS-style speedometer overlay.")
-script_version("0.1.19")
+script_version("0.1.20")
 script_authors("akacross")
 script_url("https://github.com/akacross/driving")
 

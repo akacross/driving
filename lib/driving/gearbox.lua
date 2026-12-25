@@ -28,7 +28,7 @@
     All memory access is gated on MOONDEV (no game process headless).
 ]]
 
-local M = { _VERSION = '0.5.1' }
+local M = { _VERSION = '0.5.2' }
 
 local ffi = require('ffi')
 local bit = require('bit')
